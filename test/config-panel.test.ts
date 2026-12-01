@@ -553,10 +553,10 @@ describe('dailyKb', () => {
     expect(cleared).toEqual(dailyKb({ ...settings, auroraEnabled: true }))
   })
 
-  it('is the figure the schema used to quote, at the interval it assumed', () => {
-    // The description this panel replaced said "about 1.7 MB a day", true only
-    // at the 120-minute default. That number is now computed, and this pins it
-    // to the same place the sentence started from.
+  it('pins the aurora day at the 120-minute default to the measured figure', () => {
+    // The schema once quoted this as a sentence, "about 1.7 MB a day", true
+    // only at the 120-minute default. It is computed now; this pins the
+    // computation to the figure docs/noaa-products.md states for that default.
     const day = dailyKb({ ...settings, auroraEnabled: true })
     expect(day.aurora / 1024).toBeCloseTo(1.8, 1)
   })

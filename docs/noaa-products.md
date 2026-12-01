@@ -120,7 +120,7 @@ Earlier figures this run supersedes: the 2026-09-28 payload table and its "7.7
 KB a poll" / "245 KB a day" defaults
 ([#51](https://github.com/mark-brannan/space-weather/issues/51)).
 Routine drift, not a new endpoint or a shape change: the 7-day flare list moved
-furthest (+82%, it grows with the week's flares), then D-RAP and `alerts`, and
+furthest (+82%, it grows with the week's flares), then D-RAP (+55%) and `advisory` (+29%), and
 the poll total rose from 7.7 KB to 10.0 KB.
 
 ### The sunspot number is much cheaper from DSD.txt than from its own products
@@ -143,17 +143,17 @@ this plugin either.
 
 **Consequence.** Three products have a setting, and the 2026-08-28 re-measure
 moved the ground under all three arguments. Aurora (`auroraEnabled`,
-`auroraInterval`) is about 1.7 MB a day at the default two-hour interval; that
+`auroraInterval`) is about 1.8 MB a day at the default two-hour interval; that
 is still the largest single line, but it is now about 1.6× everything else
 combined rather than the thirty times the older figures supported, because the
 non-aurora bill grew to roughly 1.0 MB a day. D-RAP (`drapEnabled`,
-`drapInterval`) measures 1.8 KB, about 44 KB a day at the hourly default —
-5% of the poll it used to ride, not the two thirds recorded here before. Its
+`drapInterval`) measures 2.9 KB, about 68 KB a day at the hourly default —
+7% of the poll it used to ride, not the two thirds recorded here before. Its
 switch is not doing the bandwidth job it was given; it stays because it also
 governs whether the product runs at all, and because it shipped.
 
 The GOES flux pair (`goesFluxEnabled`, `goesFluxInterval`) is where that
-bandwidth job actually was: 791 KB a day, three quarters of the non-aurora
+bandwidth job actually was: 790 KB a day, three quarters of the non-aurora
 bill and by far the largest thing a boat on a metered link was paying for
 hourly. It defaults off, on the same rule as aurora — a default of on would
 charge exactly the boat the switch was built for, one that never opens the
