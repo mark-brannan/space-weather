@@ -354,7 +354,17 @@ async function run() {
   const snapshotAtPeak = async (sample) => {
     const peakMHz = sample.maxMHz ?? 0
     if (!sample.parsed || peakMHz <= snapshot.triedMHz) return
-    const names = await fs.readdir(SNAPSHOT_DIR).catch(() => [])
+    // No folder yet is no snapshot yet; any other error is the row's to show.
+    let names
+    try {
+      names = await fs.readdir(SNAPSHOT_DIR)
+    } catch (error) {
+      if (error?.code !== 'ENOENT') {
+        snapshot.error = String(error?.message || error)
+        return
+      }
+      names = []
+    }
     if (!beatsKept(names, peakMHz, Date.parse(sample.at))) return
     snapshot.triedMHz = peakMHz
     try {
