@@ -182,7 +182,6 @@ service, so a new payload shape is fixtured before it is parsed.
   `.github/workflows/noaa-drift.yml` runs weekly.
 - `scripts/measure-kp.mjs` and `scripts/watch-drap.mjs` are the longer
   observations behind the Kp and D-RAP cadence notes in the same document.
-  The watch's log row names the flare snapshot it kept as `snapshotKept`.
 - `scripts/sync-coastline.mjs` regenerates `public/coastline.js` and
   `public/vendor/` from `data/ne_50m_coastline.geojson` (Natural Earth,
   checked against its pinned sha256) and the `coast-wright` package; it
