@@ -24,6 +24,11 @@
  * of a quiet sky. The 3-hourly run is what keeps *quiet* cases coming in, which
  * the gate deliberately excludes.
  *
+ * When what is happening is a flare at M or above, the 15-minute run also keeps
+ * a full snapshot of the page's data under `examples/captures/snapshots/`
+ * (scripts/flare-snapshot.mjs), unless one from the last few hours already
+ * shows an equal or higher D-RAP peak. That step alone needs a built `dist/`.
+ *
  * The point is a corpus with *variety* in it. Issue #120 shipped a badge wired
  * to a field that reads 0 in every fixture we had, and the whole suite stayed
  * green because nothing in `examples/` disagreed with it. A fixture set where
@@ -40,8 +45,9 @@
 import { createHash } from 'crypto'
 import { execFileSync } from 'child_process'
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'fs'
-import { dirname, join, resolve } from 'path'
+import { dirname, join, relative, resolve } from 'path'
 import { fileURLToPath } from 'url'
+import { keepFlareSnapshot } from './flare-snapshot.mjs'
 
 const API = 'https://services.swpc.noaa.gov'
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), '..')
@@ -421,6 +427,18 @@ async function main() {
       return
     }
     console.log(`active (${[...new Set(reasons)].join(' ')}): capturing`)
+    // A flare class, not a G/S/R level: the one reason that is over within the
+    // hour and worth the whole page's data while it lasts. First, because the
+    // fixtures below will still be there in a minute and the flare may not.
+    if (reasons.some((reason) => /^[MX]\d/.test(reason))) {
+      try {
+        const kept = await keepFlareSnapshot()
+        console.log(kept ? `snapshot: NEW ${relative(REPO, kept)}` : 'snapshot: a recent one already shows as much')
+      } catch (error) {
+        // Never at the cost of the fixtures this run exists for.
+        console.error(`snapshot: failed -- ${error.message}`)
+      }
+    }
   }
 
   const dir = join(REPO, config.dir)

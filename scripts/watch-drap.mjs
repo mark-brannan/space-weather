@@ -9,6 +9,10 @@
  *
  * At M1 or above the burst becomes a ~50-minute continuous watch on its own,
  * so the same hourly cron line covers both regimes; `--samples` opts back out.
+ * That watch also keeps one full snapshot of the page's data, taken as near
+ * the run's D-RAP peak as it gets (scripts/flare-snapshot.mjs), and names it
+ * in the row as `snapshotKept`: a flare is the picture the site's saved day
+ * wants, and it is gone before anyone can capture it by hand.
  *
  * NOAA rewrites `/text/drap_global_frequencies.txt` about once a minute, and
  * the animation on their radio dashboard visibly pulses between frames. The
@@ -71,6 +75,11 @@ import fssync from 'node:fs'
 import path from 'node:path'
 import { createHash } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
+import {
+  SNAPSHOT_DIR,
+  beatsKept,
+  keepFlareSnapshot
+} from './flare-snapshot.mjs'
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const API = 'https://services.swpc.noaa.gov'
@@ -268,7 +277,8 @@ async function sampleOnce() {
 
 // --- one burst ---------------------------------------------------------------
 
-async function burst(samples, gapS, stopAfter = null) {
+/** `afterSample` sees every sample as it lands; answering true ends the burst. */
+async function burst(samples, gapS, afterSample = null) {
   const taken = []
   for (let i = 0; i < samples; i++) {
     if (i > 0) await sleep(gapS * 1000)
@@ -281,7 +291,7 @@ async function burst(samples, gapS, stopAfter = null) {
         error: String(error?.message || error)
       })
     }
-    if (stopAfter && (await stopAfter(taken))) break
+    if (afterSample && (await afterSample(taken))) break
   }
   return taken
 }
@@ -331,11 +341,49 @@ async function run() {
   const asked = process.argv.includes('--samples')
   const plannedSamples = flare && !asked ? FLARE_MAX_SAMPLES : samples
   let endedXray = null
+
+  // The whole page's data at the flare, not only its grid: a kept grid cannot
+  // rebuild site/snapshot.json, and a snapshot can only be taken live. So one
+  // is taken when the run enters flare mode and again each time a sample sets
+  // a new peak, each replacing the last: nothing says a sample is the peak
+  // until the next one falls short of it. One file per run, and no second try
+  // at a peak already tried, so a capture that keeps failing costs one attempt
+  // per rise. A failure is a line in the row; the watch is the measurement
+  // and goes on.
+  const snapshot = { kept: null, error: null, triedMHz: -Infinity }
+  const snapshotAtPeak = async (sample) => {
+    const peakMHz = sample.maxMHz ?? 0
+    if (!sample.parsed || peakMHz <= snapshot.triedMHz) return
+    // No folder yet is no snapshot yet; any other error is the row's to show.
+    let names
+    try {
+      names = await fs.readdir(SNAPSHOT_DIR)
+    } catch (error) {
+      if (error?.code !== 'ENOENT') {
+        snapshot.error = String(error?.message || error)
+        return
+      }
+      names = []
+    }
+    if (!beatsKept(names, peakMHz, Date.parse(sample.at))) return
+    snapshot.triedMHz = peakMHz
+    try {
+      const kept = await keepFlareSnapshot()
+      if (!kept) return
+      const previous = snapshot.kept
+      snapshot.kept = kept
+      if (previous) await fs.rm(previous, { force: true })
+    } catch (error) {
+      snapshot.error = String(error?.message || error)
+    }
+  }
+
   const taken = await burst(
     plannedSamples,
     gapS,
     flare && !asked
       ? async (sofar) => {
+          await snapshotAtPeak(sofar.at(-1))
           if (sofar.length < FLARE_MIN_SAMPLES) return false
           if (sofar.length % FLARE_RECHECK_EVERY !== 0) return false
           endedXray = await xrayNow()
@@ -415,13 +463,17 @@ async function run() {
     await fs.writeFile(file, pick.text)
     row.rawKept = path.relative(REPO, file)
   }
+  if (snapshot.kept) row.snapshotKept = path.relative(REPO, snapshot.kept)
+  if (snapshot.error) row.snapshotError = snapshot.error
 
   await fs.appendFile(LOG, `${JSON.stringify(row)}\n`)
   console.log(
     `${startedAt} max ${row.maxMHz?.min ?? '-'}..${row.maxMHz?.max ?? '-'} MHz` +
       ` (trimmed ${row.maxMHz?.trimmedMean ?? '-'}), ${row.distinctBodies} bodies /` +
       ` ${row.distinctValidTimes} valid times in ${row.samples} ${row.mode} samples` +
-      `${row.rawKept ? `, kept ${row.rawKept}` : ''}`
+      `${row.rawKept ? `, kept ${row.rawKept}` : ''}` +
+      `${row.snapshotKept ? `, kept ${row.snapshotKept}` : ''}` +
+      `${row.snapshotError ? `, snapshot failed: ${row.snapshotError}` : ''}`
   )
 }
 
