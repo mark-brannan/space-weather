@@ -4,6 +4,10 @@
 // hand when the snapshot is worth refreshing, never by the page.
 //
 //   npm install && npm run build && npm run site:capture
+//   node scripts/capture-snapshot.mjs --out <path>   # anywhere but the site
+//
+// `--out` is how scripts/flare-snapshot.mjs keeps a moment without replacing
+// the site's snapshot, which only the first form ever does.
 //
 // Same pattern as loadRealProducts in scripts/mock-webapp.mjs: the products
 // are decoupled from Signal K behind the Publisher interface, so this runs
@@ -27,8 +31,13 @@ import fs from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
+import { outPath } from './flare-snapshot.mjs'
+
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
-const OUT = path.join(REPO, 'site', 'snapshot.json')
+const OUT = outPath(
+  process.argv.slice(2),
+  path.join(REPO, 'site', 'snapshot.json')
+)
 
 // Driven off the core's PRODUCTS registry rather than a list kept here: a
 // hand-maintained list is how the demo ended up with four values and a

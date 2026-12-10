@@ -28,6 +28,14 @@ deliberate change to the page, or a fresh `npm run site:capture`, re-runs
 `npm run goldens:update` and commits the result. README.md's pictures are
 files from that set, so they move with it and never go stale on their own.
 
+A flare is over before anyone can run `site:capture` on it, so the cron
+scripts that notice one at M1 or above (`scripts/watch-drap.mjs`, and
+`scripts/capture.mjs fast --only-if-active`) keep a full snapshot of it under
+`examples/captures/snapshots/` (gitignored), named by its capture time and
+D-RAP peak. To put one on the site and in the README, copy it over
+`site/snapshot.json` and run `npm run goldens:update`. The snapshot runs out
+of `dist/`, so the checkout cron runs from needs `npm run build` after a pull.
+
 ## What a session here can show
 
 Whenever a change could affect anything a reader sees, show it running, as
@@ -174,6 +182,7 @@ service, so a new payload shape is fixtured before it is parsed.
   `.github/workflows/noaa-drift.yml` runs weekly.
 - `scripts/measure-kp.mjs` and `scripts/watch-drap.mjs` are the longer
   observations behind the Kp and D-RAP cadence notes in the same document.
+  The watch's log row names the flare snapshot it kept as `snapshotKept`.
 - `scripts/sync-coastline.mjs` regenerates `public/coastline.js` and
   `public/vendor/` from `data/ne_50m_coastline.geojson` (Natural Earth,
   checked against its pinned sha256) and the `coast-wright` package; it
