@@ -62,80 +62,95 @@ export const ENDPOINTS = Object.freeze([
   {
     subPath: '/products/noaa-scales.json',
     wireBytes: 207,
+    wireRange: { low: 195, high: 223 },
     cadence: { follows: 'updateInterval' }
   },
   {
     subPath: '/json/goes/primary/xray-flares-latest.json',
     wireBytes: 450,
+    wireRange: { low: 422, high: 452 },
     cadence: { follows: 'updateInterval' }
   },
   {
     subPath: '/json/goes/primary/xray-flares-7-day.json',
     wireBytes: 4877,
+    wireRange: { low: 2048, high: 5018 },
     cadence: { follows: 'updateInterval' }
   },
   {
     subPath: '/products/noaa-planetary-k-index-forecast.json',
     wireBytes: 483,
+    wireRange: { low: 478, high: 531 },
     cadence: { follows: 'updateInterval' }
   },
   {
     subPath: '/text/27-day-outlook.txt',
     wireBytes: 477,
+    wireRange: { low: 442, high: 477 },
     cadence: { fetchesPerDay: 1 }
   },
   {
     subPath: '/products/summary/solar-wind-speed.json',
     wireBytes: 59,
+    wireRange: { low: 59, high: 59 },
     cadence: { follows: 'updateInterval' }
   },
   {
     subPath: '/products/summary/solar-wind-mag-field.json',
     wireBytes: 61,
+    wireRange: { low: 59, high: 61 },
     cadence: { follows: 'updateInterval' }
   },
   {
     subPath: '/json/f107_cm_flux.json',
     wireBytes: 1281,
+    wireRange: { low: 1229, high: 1331 },
     cadence: { fetchesPerDay: 6 }
   },
   {
     subPath: '/json/goes/primary/xrays-6-hour.json',
     wireBytes: 25753,
+    wireRange: { low: 21504, high: 25907 },
     cadence: { follows: 'goesFluxInterval' },
     requires: 'goesFluxEnabled'
   },
   {
     subPath: '/json/goes/primary/integral-protons-6-hour.json',
     wireBytes: 7941,
+    wireRange: { low: 7373, high: 8090 },
     cadence: { follows: 'goesFluxInterval' },
     requires: 'goesFluxEnabled'
   },
   {
     subPath: '/text/wwv.txt',
     wireBytes: 346,
+    wireRange: { low: 290, high: 350 },
     cadence: { fetchesPerDay: 8 }
   },
   {
     subPath: '/text/daily-solar-indices.txt',
     wireBytes: 830,
+    wireRange: { low: 799, high: 845 },
     cadence: { fetchesPerDay: 6 }
   },
   {
     subPath: '/json/ovation_aurora_latest.json',
     wireBytes: 155674,
+    wireRange: { low: 141005, high: 158618 },
     cadence: { follows: 'auroraInterval' },
     requires: 'auroraEnabled'
   },
   {
     subPath: '/text/drap_global_frequencies.txt',
     wireBytes: 2919,
+    wireRange: { low: 1024, high: 2970 },
     cadence: { follows: 'drapInterval' },
     requires: 'drapEnabled'
   },
   {
     subPath: '/text/advisory-outlook.txt',
     wireBytes: 514,
+    wireRange: { low: 399, high: 768 },
     // No `requires`: sendAdvisoryOutlook governs the notification, not
     // the fetch -- src/products/advisory.ts has no `enabled`, so the
     // bulletin is always part of the bill.
@@ -144,6 +159,7 @@ export const ENDPOINTS = Object.freeze([
   {
     subPath: '/products/alerts.json',
     wireBytes: 4128,
+    wireRange: { low: 2662, high: 5427 },
     cadence: { follows: 'updateInterval' }
   }
 ])

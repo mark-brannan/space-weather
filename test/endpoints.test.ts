@@ -11,6 +11,7 @@ import {
   ENDPOINTS,
   Endpoint,
   bytesPerPoll,
+  bytesPerPollRange,
   predictedBytesPerDay
 } from '../src/endpoints'
 import { PRODUCTS } from '../src/products/registry'
@@ -72,6 +73,7 @@ describe('every endpoint is declared', () => {
     const undeclared: Endpoint = {
       subPath: '/json/made-up.json',
       wireBytes: 1,
+      wireRange: { low: 1, high: 1 },
       measuredOn: '2026-08-28',
       cadence: { fetchesPerDay: 1 }
     }
@@ -166,10 +168,16 @@ describe('the declared sizes are the measured ones', () => {
   // same endpoint paths, and an unbounded scan reads a change count as a size.
   const section = doc.slice(from, doc.indexOf('\n###', from))
   const table = new Map<string, string>()
-  for (const [, path, wire] of section.matchAll(
-    /^\| `([^`]+)` \|[^|]*\|[^|]*\| ([\d.]+ (?:B|KB)) \|/gm
+  const ranges = new Map<string, [string, string]>()
+  const size = '([\\d.]+ (?:B|KB))'
+  for (const [, path, wire, low, high] of section.matchAll(
+    new RegExp(
+      `^\\| \`([^\`]+)\` \\|[^|]*\\|[^|]*\\| ${size} \\| ${size} \\| ${size} \\|`,
+      'gm'
+    )
   )) {
     table.set(path, wire)
+    ranges.set(path, [low, high])
   }
 
   /** The doc's own rendering: bytes below a kilobyte, one decimal above. */
@@ -187,6 +195,22 @@ describe('the declared sizes are the measured ones', () => {
       expect(table.get(endpoint.subPath)).toBe(asDoc(endpoint.wireBytes))
     })
   }
+
+  for (const endpoint of ENDPOINTS) {
+    it(`${endpoint.subPath} range is the doc's, and prices inside it`, () => {
+      const { low, high } = endpoint.wireRange
+      expect(ranges.get(endpoint.subPath)).toEqual([asDoc(low), asDoc(high)])
+      expect(low).toBeLessThanOrEqual(endpoint.wireBytes)
+      expect(endpoint.wireBytes).toBeLessThanOrEqual(high)
+    })
+  }
+
+  it('quotes the per-poll range the declared ranges sum to', () => {
+    const { low, high } = bytesPerPollRange()
+    expect(section).toContain(
+      `${(low / 1024).toFixed(1)}–${(high / 1024).toFixed(1)} KB across the ranges`
+    )
+  })
 
   it('sums the updateInterval rows to the figure the doc quotes', () => {
     // "The seven rows still marked `updateInterval` come to about 9.7 KB a
