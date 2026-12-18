@@ -774,9 +774,20 @@ const SEVERITY_LADDERS = ['ALTK', 'WARK', 'WATA']
  * code with no numeric suffix, is on no ladder and returns null.
  */
 function ladderRung(code: string): { family: string; level: number } | null {
-  const match = /^(.*?)(\d+)$/.exec(code)
-  if (!match || !SEVERITY_LADDERS.includes(match[1])) return null
-  return { family: match[1], level: Number(match[2]) }
+  // Walk back over the trailing digits and slice: one pass, linear in the code
+  // length. (A regex here is quadratic: unanchored `\d+$` retries from every
+  // digit of a long run that ends in a non-digit.)
+  let start = code.length
+  while (
+    start > 0 &&
+    code.charCodeAt(start - 1) >= 48 &&
+    code.charCodeAt(start - 1) <= 57
+  )
+    start--
+  if (start === code.length) return null
+  const family = code.slice(0, start)
+  if (!SEVERITY_LADDERS.includes(family)) return null
+  return { family, level: Number(code.slice(start)) }
 }
 
 /**
