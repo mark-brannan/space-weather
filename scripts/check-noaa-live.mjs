@@ -17,10 +17,12 @@
  * the payload *means* is out of scope -- the parsers are pinned offline
  * against captured fixtures.
  *
- * Sizes are asserted as a band, not a value. NOAA's own content moves: the
- * 7-day flare list went 4.9 -> 3.2 KB (-35%) in three days with no code
- * change. The miss this exists to catch was 5 KB against a real 42 KB, an
- * eightfold error. So the band sits between those.
+ * Sizes are asserted against a documented range, not a value, and the range
+ * gets a margin. NOAA's own content follows the Sun: the 7-day flare list went
+ * 4.9 -> 3.2 -> 2.0 KB with no code change, and will climb again with the
+ * next active year. A size inside the doc's Low-High never fires. The miss
+ * this exists to catch was 5 KB against a real 42 KB, an eightfold error, so
+ * the margin beyond the range stays small against that.
  *
  * Exit codes: 0 measured and in band, or could not measure; 1 drift.
  */
@@ -28,12 +30,15 @@ import { appendFileSync, readFileSync } from 'fs'
 import { fileURLToPath } from 'url'
 import { ENDPOINTS, wireBytes } from './measure-noaa.mjs'
 
-/** A single endpoint may move this far from the doc before it is drift. */
-const ENDPOINT_BAND = 2.0
 /**
- * The total is held tighter: it is the number the config panel promises the
- * user, and summing sixteen endpoints averages out the per-endpoint churn
- * that forces the band above wide.
+ * A single endpoint may sit this far beyond the documented range (below its
+ * Low or above its High) before it is drift.
+ */
+const ENDPOINT_BAND = 1.5
+/**
+ * The total's margin beyond the summed ranges is tighter: it is the number the
+ * config panel promises the user, and summing the endpoints averages out the
+ * per-endpoint churn.
  */
 const TOTAL_BAND = 1.25
 /**
@@ -70,13 +75,17 @@ function documented() {
   const rows = {}
   for (const line of text.split('\n')) {
     const cells = line.split('|').map((cell) => cell.trim())
-    // | `/path` | `product` | interval | wire | decoded |
-    if (cells.length !== 7 || !cells[1].startsWith('`/')) continue
+    // | `/path` | `product` | interval | wire | low | high | decoded |
+    if (cells.length !== 9 || !cells[1].startsWith('`/')) continue
     const wire = bytesFrom(cells[4])
-    if (wire === null) continue
+    const low = bytesFrom(cells[5])
+    const high = bytesFrom(cells[6])
+    if (wire === null || low === null || high === null) continue
     rows[cells[1].replace(/`/g, '')] = {
       interval: cells[3].replace(/`/g, ''),
-      wire
+      wire,
+      low,
+      high
     }
   }
   return { date: measured ? measured[1] : 'unknown', rows }
@@ -168,13 +177,19 @@ function verdicts(results, expected) {
     } else {
       const ratio = result.wire / doc.wire
       change = `${ratio >= 1 ? '+' : ''}${((ratio - 1) * 100).toFixed(0)}%`
-      const small = Math.max(result.wire, doc.wire) < ENDPOINT_FLOOR
+      const small = Math.max(result.wire, doc.high) < ENDPOINT_FLOOR
       const out =
-        !small && (ratio > ENDPOINT_BAND || ratio < 1 / ENDPOINT_BAND)
+        !small &&
+        (result.wire > doc.high * ENDPOINT_BAND ||
+          result.wire < doc.low / ENDPOINT_BAND)
       if (out) drift = true
       verdict = out
-        ? `DRIFT: outside ±${ENDPOINT_BAND}x`
-        : small
+        ? `DRIFT: outside ${show(doc.low)}–${show(doc.high)} by more than ${ENDPOINT_BAND}x`
+        : result.wire >= doc.low && result.wire <= doc.high
+          ? small
+            ? `in range (under ${show(ENDPOINT_FLOOR)})`
+            : 'in range'
+          : small
           ? `in band (under ${show(ENDPOINT_FLOOR)})`
           : 'in band'
     }
@@ -202,16 +217,19 @@ function pollTotal(results, expected) {
   if (rows.some((result) => result.failure)) return { incomplete: true }
 
   const measured = rows.reduce((sum, result) => sum + result.wire, 0)
-  const documented = rows.reduce(
-    (sum, result) => sum + expected.rows[result.path].wire,
-    0
-  )
+  const sum = (field) =>
+    rows.reduce((total, result) => total + expected.rows[result.path][field], 0)
+  const documented = sum('wire')
+  const low = sum('low')
+  const high = sum('high')
   const ratio = measured / documented
   return {
     measured,
     documented,
+    low,
+    high,
     ratio,
-    drift: ratio > TOTAL_BAND || ratio < 1 / TOTAL_BAND
+    drift: measured > high * TOTAL_BAND || measured < low / TOTAL_BAND
   }
 }
 
@@ -259,8 +277,9 @@ const lines = [
   `## NOAA wire sizes, ${new Date().toISOString().slice(0, 10)}`,
   '',
   `Against \`docs/noaa-products.md\`, measured ${expected.date}. ` +
-    `Endpoint band ±${ENDPOINT_BAND}x above ${show(ENDPOINT_FLOOR)}, ` +
-    `per-poll total ±${TOTAL_BAND}x.`,
+    `Endpoint: drift only beyond the documented Low–High by ${ENDPOINT_BAND}x, ` +
+    `above ${show(ENDPOINT_FLOOR)}; per-poll total: beyond the summed ranges by ` +
+    `${TOTAL_BAND}x.`,
   '',
   '| Endpoint | Product | HTTP | Wire now | In docs | Change | Verdict |',
   '| --- | --- | --- | --- | --- | --- | --- |'
@@ -280,8 +299,9 @@ if (!total || total.incomplete) {
 } else {
   lines.push(
     `**One \`updateInterval\` poll: ${show(total.measured)}** against ` +
-      `${show(total.documented)} in the doc ` +
-      `(${total.ratio >= 1 ? '+' : ''}${((total.ratio - 1) * 100).toFixed(0)}%)` +
+      `${show(total.documented)} priced in the doc, ` +
+      `${show(total.low)}–${show(total.high)} across its ranges ` +
+      `(${total.ratio >= 1 ? '+' : ''}${((total.ratio - 1) * 100).toFixed(0)}% from priced)` +
       `${total.drift ? ' — **DRIFT**' : '.'}`
   )
 }
@@ -300,9 +320,10 @@ if (clientLog.length > 0) {
 if (drift) {
   lines.push(
     '',
-    'Re-run `node scripts/measure-noaa.mjs`, update the payload-size table ' +
-      'in `docs/noaa-products.md`, `wireBytes` in `src/endpoints.ts` and ' +
-      '`public/config-panel.js` (`test/endpoints.test.ts` pins all three), ' +
+    'Re-run `node scripts/measure-noaa.mjs`, widen the Low–High of the ' +
+      'payload-size table in `docs/noaa-products.md` to the new extreme (or ' +
+      'update the row if the format changed), `wireBytes`/`wireRange` in ' +
+      '`src/endpoints.ts` and `public/config-panel.js` (`test/endpoints.test.ts` pins all three), ' +
       'then close this. See ' +
       'https://github.com/mark-brannan/signalk-noaa-space-weather/issues/112.'
   )
