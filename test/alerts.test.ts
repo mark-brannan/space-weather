@@ -487,6 +487,24 @@ describe('currentAlertNotifications', () => {
     ])
   })
 
+  it('stays fast on a long digit run followed by a letter', () => {
+    const entry = (code: string, issued: string) => ({
+      product_id: code,
+      issue_datetime: issued,
+      message:
+        `Space Weather Message Code: ${code}\nSerial Number: 1\n` +
+        'Issue Time: 2026 Aug 01 1200 UTC\n\nALERT: test\n'
+    })
+    const evil = 'ALTK' + '1'.repeat(100000) + 'X'
+    const t0 = Date.now()
+    const { inForce } = currentAlertNotifications(
+      [entry(evil, '2026-08-01 10:00:00.000')],
+      { now: new Date('2026-08-01T13:00:00Z'), maxAgeMs: 24 * HOUR_MS }
+    )
+    expect(inForce.map((a) => a.code)).toEqual([evil])
+    expect(Date.now() - t0).toBeLessThan(1000)
+  })
+
   it('leaves a shared prefix that is not a severity ladder alone', () => {
     // ALTTP2 and ALTTP4 are unrelated emissions, not rungs; see
     // SEVERITY_LADDERS for what that cost.
