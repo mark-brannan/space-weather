@@ -30,8 +30,14 @@ export type Cadence = { follows: Interval } | { fetchesPerDay: number }
 
 export interface Endpoint {
   subPath: string
-  /** Wire size with gzip, in bytes. Measured -- never estimated. */
+  /** Wire size with gzip, in bytes, that the bill is priced at. Measured -- never estimated. */
   wireBytes: number
+  /**
+   * The smallest and largest wire size seen in the measurement history. NOAA's
+   * content follows the Sun, so a size inside this range is weather, not
+   * drift; docs/noaa-products.md gives the basis.
+   */
+  wireRange: { low: number; high: number }
   /** ISO date of the measurement, by scripts/measure-noaa.mjs. */
   measuredOn: string
   cadence: Cadence
@@ -73,6 +79,7 @@ export const MINUTES_PER_DAY = 24 * 60
 export const SCALES: Endpoint = {
   subPath: '/products/noaa-scales.json',
   wireBytes: 207,
+  wireRange: { low: 195, high: 223 },
   measuredOn: MEASURED,
   cadence: follows('updateInterval')
 }
@@ -80,6 +87,7 @@ export const SCALES: Endpoint = {
 export const XRAY_FLARE_LATEST: Endpoint = {
   subPath: '/json/goes/primary/xray-flares-latest.json',
   wireBytes: 450,
+  wireRange: { low: 422, high: 452 },
   measuredOn: MEASURED,
   cadence: follows('updateInterval')
 }
@@ -89,6 +97,7 @@ export const XRAY_FLARES_7_DAY: Endpoint = {
   // The one endpoint whose size tracks the weather rather than the format:
   // one record per flare, so an active week costs more than a quiet one.
   wireBytes: 4877,
+  wireRange: { low: 2048, high: 5018 },
   measuredOn: MEASURED,
   cadence: follows('updateInterval')
 }
@@ -96,6 +105,7 @@ export const XRAY_FLARES_7_DAY: Endpoint = {
 export const KP_FORECAST: Endpoint = {
   subPath: '/products/noaa-planetary-k-index-forecast.json',
   wireBytes: 483,
+  wireRange: { low: 478, high: 531 },
   measuredOn: MEASURED,
   cadence: follows('updateInterval')
 }
@@ -103,6 +113,7 @@ export const KP_FORECAST: Endpoint = {
 export const SOLAR_WIND_SPEED: Endpoint = {
   subPath: '/products/summary/solar-wind-speed.json',
   wireBytes: 59,
+  wireRange: { low: 59, high: 59 },
   measuredOn: MEASURED,
   cadence: follows('updateInterval')
 }
@@ -110,6 +121,7 @@ export const SOLAR_WIND_SPEED: Endpoint = {
 export const SOLAR_WIND_MAG_FIELD: Endpoint = {
   subPath: '/products/summary/solar-wind-mag-field.json',
   wireBytes: 61,
+  wireRange: { low: 59, high: 61 },
   measuredOn: MEASURED,
   cadence: follows('updateInterval')
 }
@@ -117,6 +129,7 @@ export const SOLAR_WIND_MAG_FIELD: Endpoint = {
 export const ALERTS: Endpoint = {
   subPath: '/products/alerts.json',
   wireBytes: 4128,
+  wireRange: { low: 2662, high: 5427 },
   measuredOn: MEASURED,
   cadence: follows('updateInterval')
 }
@@ -124,6 +137,7 @@ export const ALERTS: Endpoint = {
 export const GOES_XRAYS_6_HOUR: Endpoint = {
   subPath: '/json/goes/primary/xrays-6-hour.json',
   wireBytes: 25753,
+  wireRange: { low: 21504, high: 25907 },
   measuredOn: MEASURED,
   cadence: follows('goesFluxInterval'),
   requires: 'goesFluxEnabled'
@@ -132,6 +146,7 @@ export const GOES_XRAYS_6_HOUR: Endpoint = {
 export const GOES_PROTONS_6_HOUR: Endpoint = {
   subPath: '/json/goes/primary/integral-protons-6-hour.json',
   wireBytes: 7941,
+  wireRange: { low: 7373, high: 8090 },
   measuredOn: MEASURED,
   cadence: follows('goesFluxInterval'),
   requires: 'goesFluxEnabled'
@@ -140,6 +155,7 @@ export const GOES_PROTONS_6_HOUR: Endpoint = {
 export const AURORA: Endpoint = {
   subPath: '/json/ovation_aurora_latest.json',
   wireBytes: 155674,
+  wireRange: { low: 141005, high: 158618 },
   measuredOn: MEASURED,
   cadence: follows('auroraInterval'),
   requires: 'auroraEnabled'
@@ -148,6 +164,7 @@ export const AURORA: Endpoint = {
 export const DRAP: Endpoint = {
   subPath: '/text/drap_global_frequencies.txt',
   wireBytes: 2919,
+  wireRange: { low: 1024, high: 2970 },
   measuredOn: MEASURED,
   cadence: follows('drapInterval'),
   requires: 'drapEnabled'
@@ -156,6 +173,7 @@ export const DRAP: Endpoint = {
 export const F107: Endpoint = {
   subPath: '/json/f107_cm_flux.json',
   wireBytes: 1281,
+  wireRange: { low: 1229, high: 1331 },
   measuredOn: MEASURED,
   cadence: every(240)
 }
@@ -163,6 +181,7 @@ export const F107: Endpoint = {
 export const A_INDEX: Endpoint = {
   subPath: '/text/wwv.txt',
   wireBytes: 346,
+  wireRange: { low: 290, high: 350 },
   measuredOn: MEASURED,
   cadence: every(180)
 }
@@ -170,6 +189,7 @@ export const A_INDEX: Endpoint = {
 export const SUNSPOT: Endpoint = {
   subPath: '/text/daily-solar-indices.txt',
   wireBytes: 830,
+  wireRange: { low: 799, high: 845 },
   measuredOn: MEASURED,
   cadence: every(240)
 }
@@ -177,6 +197,7 @@ export const SUNSPOT: Endpoint = {
 export const OUTLOOK_27_DAY: Endpoint = {
   subPath: '/text/27-day-outlook.txt',
   wireBytes: 477,
+  wireRange: { low: 442, high: 477 },
   measuredOn: MEASURED,
   cadence: every(1440)
 }
@@ -184,6 +205,7 @@ export const OUTLOOK_27_DAY: Endpoint = {
 export const ADVISORY: Endpoint = {
   subPath: '/text/advisory-outlook.txt',
   wireBytes: 514,
+  wireRange: { low: 399, high: 768 },
   measuredOn: MEASURED,
   // The one cadence that is not a fixed timer: the product sleeps up to a day
   // and then polls every 15 minutes through a six-hour window before the
@@ -284,6 +306,17 @@ export function bytesPerPoll(): number {
   return ENDPOINTS.filter(
     (e) => 'follows' in e.cadence && e.cadence.follows === 'updateInterval'
   ).reduce((sum, e) => sum + e.wireBytes, 0)
+}
+
+/** The same poll across the endpoints' ranges: the quietest and busiest Sun seen. */
+export function bytesPerPollRange(): { low: number; high: number } {
+  const rows = ENDPOINTS.filter(
+    (e) => 'follows' in e.cadence && e.cadence.follows === 'updateInterval'
+  )
+  return {
+    low: rows.reduce((sum, e) => sum + e.wireRange.low, 0),
+    high: rows.reduce((sum, e) => sum + e.wireRange.high, 0)
+  }
 }
 
 /** Bytes as the form should quote them: never a decoded size, never a guess. */
