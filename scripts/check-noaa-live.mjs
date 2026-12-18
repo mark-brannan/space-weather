@@ -50,9 +50,7 @@ const TOTAL_BAND = 1.25
  */
 const ENDPOINT_FLOOR = 4 * 1024
 
-const doc = fileURLToPath(
-  new URL('../docs/noaa-products.md', import.meta.url)
-)
+const doc = fileURLToPath(new URL('../docs/noaa-products.md', import.meta.url))
 const clientModule = new URL('../dist/noaa/client.js', import.meta.url)
 const endpointsModule = new URL('../dist/endpoints.js', import.meta.url)
 
@@ -190,8 +188,8 @@ function verdicts(results, expected) {
             ? `in range (under ${show(ENDPOINT_FLOOR)})`
             : 'in range'
           : small
-          ? `in band (under ${show(ENDPOINT_FLOOR)})`
-          : 'in band'
+            ? `in band (under ${show(ENDPOINT_FLOOR)})`
+            : 'in band'
     }
 
     rows.push({
