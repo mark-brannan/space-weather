@@ -29,7 +29,7 @@ normal suite -- an endpoint nobody measured cannot show up as missing from a
 measurement. `scripts/check-noaa-live.mjs`, run weekly by
 `.github/workflows/noaa-drift.yml`, re-measures the payload-size table against
 the live service and opens an issue when a row or the per-poll total leaves
-its band.
+its documented range (plus a margin).
 
 ## Endpoints
 
@@ -54,8 +54,8 @@ its band.
 
 ## Payload size
 
-Measured 2026-11-17, every endpoint the plugin fetches, in one run of
-`scripts/measure-noaa.mjs`. Wire size is the bytes off the socket with
+Measured 2026-11-17 and re-measured 2026-12-18, every endpoint the plugin
+fetches, in one run of `scripts/measure-noaa.mjs`. Wire size is the bytes off the socket with
 `Accept-Encoding: gzip`, which is what the plugin actually costs. The decoded
 size is what a fixture on disk shows, and quoting it overstates the cost by
 roughly ten times.
@@ -66,24 +66,40 @@ serves the gzipped endpoints chunked, so most of them state no length at all;
 version asked `fetch` for the header and reported "unknown" for every endpoint
 that mattered, which is part of how the totals below went stale unnoticed.
 
-| Endpoint | Product | Interval | Wire | Decoded |
-| --- | --- | --- | --- | --- |
-| `/products/noaa-scales.json` | `scales` | `updateInterval` | 207 B | 1.1 KB |
-| `/json/goes/primary/xray-flares-latest.json` | `scales` | `updateInterval` | 450 B | 450 B |
-| `/json/goes/primary/xray-flares-7-day.json` | `scales` | `updateInterval` | 4.8 KB | 27.0 KB |
-| `/products/noaa-planetary-k-index-forecast.json` | `kp` | `updateInterval` | 483 B | 6.7 KB |
-| `/products/summary/solar-wind-speed.json` | `solarWind` | `updateInterval` | 59 B | 59 B |
-| `/products/summary/solar-wind-mag-field.json` | `solarWind` | `updateInterval` | 61 B | 61 B |
-| `/json/goes/primary/xrays-6-hour.json` | `goesFlux` | `goesFluxInterval` | 25.1 KB | 159.4 KB |
-| `/json/goes/primary/integral-protons-6-hour.json` | `goesFlux` | `goesFluxInterval` | 7.8 KB | 58.6 KB |
-| `/products/alerts.json` | `alerts` | `updateInterval` | 4.0 KB | 42.1 KB |
-| `/json/ovation_aurora_latest.json` | `aurora` | `auroraInterval` | 152.0 KB | 901.1 KB |
-| `/text/drap_global_frequencies.txt` | `drap` | `drapInterval` | 2.9 KB | 41.5 KB |
-| `/json/f107_cm_flux.json` | `f107` | 4 h | 1.3 KB | 22.1 KB |
-| `/text/wwv.txt` | `aIndex` | 3 h | 346 B | 540 B |
-| `/text/daily-solar-indices.txt` | `sunspot` | 4 h | 830 B | 2.9 KB |
-| `/text/advisory-outlook.txt` | `advisory` | adaptive | 514 B | 948 B |
-| `/text/27-day-outlook.txt` | `outlook27` | 24 h | 477 B | 1.6 KB |
+| Endpoint | Product | Interval | Wire | Low | High | Decoded |
+| --- | --- | --- | --- | --- | --- | --- |
+| `/products/noaa-scales.json` | `scales` | `updateInterval` | 207 B | 195 B | 223 B | 1.1 KB |
+| `/json/goes/primary/xray-flares-latest.json` | `scales` | `updateInterval` | 450 B | 422 B | 452 B | 450 B |
+| `/json/goes/primary/xray-flares-7-day.json` | `scales` | `updateInterval` | 4.8 KB | 2.0 KB | 4.9 KB | 27.0 KB |
+| `/products/noaa-planetary-k-index-forecast.json` | `kp` | `updateInterval` | 483 B | 478 B | 531 B | 6.7 KB |
+| `/products/summary/solar-wind-speed.json` | `solarWind` | `updateInterval` | 59 B | 59 B | 59 B | 59 B |
+| `/products/summary/solar-wind-mag-field.json` | `solarWind` | `updateInterval` | 61 B | 59 B | 61 B | 61 B |
+| `/json/goes/primary/xrays-6-hour.json` | `goesFlux` | `goesFluxInterval` | 25.1 KB | 21.0 KB | 25.3 KB | 159.4 KB |
+| `/json/goes/primary/integral-protons-6-hour.json` | `goesFlux` | `goesFluxInterval` | 7.8 KB | 7.2 KB | 7.9 KB | 58.6 KB |
+| `/products/alerts.json` | `alerts` | `updateInterval` | 4.0 KB | 2.6 KB | 5.3 KB | 42.1 KB |
+| `/json/ovation_aurora_latest.json` | `aurora` | `auroraInterval` | 152.0 KB | 137.7 KB | 154.9 KB | 901.1 KB |
+| `/text/drap_global_frequencies.txt` | `drap` | `drapInterval` | 2.9 KB | 1.0 KB | 2.9 KB | 41.5 KB |
+| `/json/f107_cm_flux.json` | `f107` | 4 h | 1.3 KB | 1.2 KB | 1.3 KB | 22.1 KB |
+| `/text/wwv.txt` | `aIndex` | 3 h | 346 B | 290 B | 350 B | 540 B |
+| `/text/daily-solar-indices.txt` | `sunspot` | 4 h | 830 B | 799 B | 845 B | 2.9 KB |
+| `/text/advisory-outlook.txt` | `advisory` | adaptive | 514 B | 399 B | 768 B | 948 B |
+| `/text/27-day-outlook.txt` | `outlook27` | 24 h | 477 B | 442 B | 477 B | 1.6 KB |
+
+**Every size here is a range, because NOAA's content follows the Sun.** *Wire*
+is the figure the config form prices at (the 2026-11-17 measurement); *Low* and
+*High* are the smallest and largest wire size seen across every measurement in
+this repo's history: the 2026-08-28, 2026-09-28 and 2026-11-17 tables, the
+weekly drift reports of 2026-10-12 and 2026-12-15, and the 2026-12-18 run,
+rounded outward to the table's precision. The spread is solar activity, not
+the format: one record per flare in the 7-day flare list (4.9 KB in an active
+week, 2.0 KB now, with 32 flares and none above C class), the 30-day alerts
+archive (5.3 KB down to 2.6 KB as watches and warnings thin out) and D-RAP
+(2.9 KB down to 1.0 KB, a grid of mostly zeros once the flares stop). A swing
+inside Low–High is the Sun, not a change to re-measure for; a quiet or busy
+Sun, at the bottom or top of a cycle, will move these again. Only a value
+outside the range, by more than the drift check's margin, is drift. The range
+is observed, not forecast: if a very active Sun runs past *High*, widen it to
+the new extreme and stop there.
 
 **This table is what `src/endpoints.ts` declares**, at the precision recorded
 here; `test/endpoints.test.ts` renders each declaration back into these units
@@ -91,8 +107,9 @@ and fails if a cell disagrees. So a re-measurement is two edits rather than
 one, and the config form quotes whatever the code declares instead of a
 sentence somebody wrote once.
 
-**The seven rows still marked `updateInterval` come to about 10.0 KB a poll** —
-roughly 241 KB a day at the hourly default. The alerts archive and the 7-day
+**The seven rows still marked `updateInterval` come to about 10.0 KB a poll**
+(priced; 5.8–11.5 KB across the ranges above, and the polls actually measured
+ran 6.4–10.5 KB) — roughly 241 KB a day at the hourly default. The alerts archive and the 7-day
 flare list are about nine tenths of it.
 
 **`goesFlux` was three quarters of that poll before it was split off.** Its two
