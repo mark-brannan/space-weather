@@ -121,7 +121,7 @@ jobs:
   changelog-line:
     permissions:
       pull-requests: read
-    uses: mark-brannan/.github/.github/workflows/changelog-line.yml@claude/changelog-line
+    uses: mark-brannan/.github/.github/workflows/changelog-line.yml@main
 
   prose-budget:
     uses: mark-brannan/.github/.github/workflows/prose-budget.yml@main
