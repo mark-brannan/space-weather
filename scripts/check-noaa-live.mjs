@@ -24,10 +24,13 @@
  * this exists to catch was 5 KB against a real 42 KB, an eightfold error, so
  * the margin beyond the range stays small against that.
  *
+ * The event lists are the exception: their size is a count of what happened,
+ * so they have no lower limit, only the upper one.
+ *
  * Exit codes: 0 measured and in band, or could not measure; 1 drift.
  */
 import { appendFileSync, readFileSync } from 'fs'
-import { fileURLToPath } from 'url'
+import { fileURLToPath, pathToFileURL } from 'url'
 import { ENDPOINTS, wireBytes } from './measure-noaa.mjs'
 
 /**
@@ -49,6 +52,12 @@ const TOTAL_BAND = 1.25
  * floor, and then the band sees it.
  */
 const ENDPOINT_FLOOR = 4 * 1024
+/** One record per event, so a quiet Sun can empty them. */
+const EVENT_LISTS = new Set([
+  '/json/goes/primary/xray-flares-7-day.json',
+  '/products/alerts.json'
+])
+const lowerLimit = (path, row) => (EVENT_LISTS.has(path) ? 0 : row.low)
 
 const doc = fileURLToPath(new URL('../docs/noaa-products.md', import.meta.url))
 const clientModule = new URL('../dist/noaa/client.js', import.meta.url)
@@ -67,7 +76,7 @@ const show = (bytes) =>
   bytes < KB ? `${Math.round(bytes)} B` : `${(bytes / KB).toFixed(1)} KB`
 
 /** The documented figures: the payload-size table is the thing being checked. */
-function documented() {
+export function documented() {
   const text = readFileSync(doc, 'utf8')
   const measured = text.match(/Measured (\d{4}-\d{2}-\d{2})/)
   const rows = {}
@@ -154,7 +163,7 @@ async function measure(client, declaredEndpoints) {
   return results
 }
 
-function verdicts(results, expected) {
+export function verdicts(results, expected) {
   let drift = false
   let unmeasured = 0
   const rows = []
@@ -176,14 +185,18 @@ function verdicts(results, expected) {
       const ratio = result.wire / doc.wire
       change = `${ratio >= 1 ? '+' : ''}${((ratio - 1) * 100).toFixed(0)}%`
       const small = Math.max(result.wire, doc.high) < ENDPOINT_FLOOR
+      const low = lowerLimit(result.path, doc)
       const out =
         !small &&
         (result.wire > doc.high * ENDPOINT_BAND ||
-          result.wire < doc.low / ENDPOINT_BAND)
+          result.wire < low / ENDPOINT_BAND)
       if (out) drift = true
+      const range = low
+        ? `outside ${show(low)}–${show(doc.high)}`
+        : `over ${show(doc.high)}`
       verdict = out
-        ? `DRIFT: outside ${show(doc.low)}–${show(doc.high)} by more than ${ENDPOINT_BAND}x`
-        : result.wire >= doc.low && result.wire <= doc.high
+        ? `DRIFT: ${range} by more than ${ENDPOINT_BAND}x`
+        : result.wire >= low && result.wire <= doc.high
           ? small
             ? `in range (under ${show(ENDPOINT_FLOOR)})`
             : 'in range'
@@ -207,7 +220,7 @@ function verdicts(results, expected) {
 }
 
 /** The per-poll figure the config panel quotes: the `updateInterval` rows. */
-function pollTotal(results, expected) {
+export function pollTotal(results, expected) {
   const rows = results.filter(
     (result) => expected.rows[result.path]?.interval === 'updateInterval'
   )
@@ -220,6 +233,10 @@ function pollTotal(results, expected) {
   const documented = sum('wire')
   const low = sum('low')
   const high = sum('high')
+  const floor = rows.reduce(
+    (total, { path }) => total + lowerLimit(path, expected.rows[path]),
+    0
+  )
   const ratio = measured / documented
   return {
     measured,
@@ -227,7 +244,7 @@ function pollTotal(results, expected) {
     low,
     high,
     ratio,
-    drift: measured > high * TOTAL_BAND || measured < low / TOTAL_BAND
+    drift: measured > high * TOTAL_BAND || measured < floor / TOTAL_BAND
   }
 }
 
@@ -249,84 +266,90 @@ function output(pairs) {
   )
 }
 
-const { createClient } = await import(clientModule).catch(() => {
-  console.error('dist/noaa/client.js is missing; run `npm run build` first.')
-  process.exit(2)
-})
-const { ENDPOINTS: declaredEndpoints } = await import(endpointsModule).catch(
-  () => {
-    console.error('dist/endpoints.js is missing; run `npm run build` first.')
+async function main() {
+  const { createClient } = await import(clientModule).catch(() => {
+    console.error('dist/noaa/client.js is missing; run `npm run build` first.')
     process.exit(2)
+  })
+  const { ENDPOINTS: declaredEndpoints } = await import(endpointsModule).catch(
+    () => {
+      console.error('dist/endpoints.js is missing; run `npm run build` first.')
+      process.exit(2)
+    }
+  )
+
+  const expected = documented()
+  const clientLog = []
+  const results = await measure(
+    createClient(quietPublisher(clientLog)),
+    declaredEndpoints
+  )
+  const { rows, drift: rowDrift, unmeasured } = verdicts(results, expected)
+  const total = pollTotal(results, expected)
+  const totalDrift = Boolean(total && !total.incomplete && total.drift)
+  const drift = rowDrift || totalDrift
+
+  const lines = [
+    `## NOAA wire sizes, ${new Date().toISOString().slice(0, 10)}`,
+    '',
+    `Against \`docs/noaa-products.md\`, measured ${expected.date}. ` +
+      `Endpoint: drift only beyond the documented Low–High by ${ENDPOINT_BAND}x, ` +
+      `above ${show(ENDPOINT_FLOOR)}; per-poll total: beyond the summed ranges by ` +
+      `${TOTAL_BAND}x. Event lists have no lower limit, alone or in the total.`,
+    '',
+    '| Endpoint | Product | HTTP | Wire now | In docs | Change | Verdict |',
+    '| --- | --- | --- | --- | --- | --- | --- |'
+  ]
+  for (const row of rows) {
+    lines.push(
+      `| \`${row.path}\` | ${row.product} | ${row.status} | ${row.wire} | ` +
+        `${row.documented} | ${row.change} | ${row.verdict} |`
+    )
   }
-)
+  lines.push('')
+  if (!total || total.incomplete) {
+    lines.push(
+      '**Per-poll total: could not measure** — an `updateInterval` endpoint ' +
+        'did not answer, so the sum would understate the cost.'
+    )
+  } else {
+    lines.push(
+      `**One \`updateInterval\` poll: ${show(total.measured)}** against ` +
+        `${show(total.documented)} priced in the doc, ` +
+        `${show(total.low)}–${show(total.high)} across its ranges ` +
+        `(${total.ratio >= 1 ? '+' : ''}${((total.ratio - 1) * 100).toFixed(0)}% from priced)` +
+        `${total.drift ? ' — **DRIFT**' : '.'}`
+    )
+  }
+  if (unmeasured > 0) {
+    lines.push(
+      '',
+      `${unmeasured} of ${results.length} endpoints could not be measured. ` +
+        'That is a NOAA outage or a network failure, not drift, and is never ' +
+        'asserted on.'
+    )
+  }
+  if (clientLog.length > 0) {
+    lines.push('', '### What the client reported', '')
+    for (const message of [...new Set(clientLog)]) lines.push(`- ${message}`)
+  }
+  if (drift) {
+    lines.push(
+      '',
+      'Re-run `node scripts/measure-noaa.mjs`, widen the Low–High of the ' +
+        'payload-size table in `docs/noaa-products.md` to the new extreme (or ' +
+        'update the row if the format changed), `wireBytes`/`wireRange` in ' +
+        '`src/endpoints.ts` and `public/config-panel.js` (`test/endpoints.test.ts` pins all three), ' +
+        'then close this. See ' +
+        'https://github.com/mark-brannan/signalk-noaa-space-weather/issues/112.'
+    )
+  }
 
-const expected = documented()
-const clientLog = []
-const results = await measure(
-  createClient(quietPublisher(clientLog)),
-  declaredEndpoints
-)
-const { rows, drift: rowDrift, unmeasured } = verdicts(results, expected)
-const total = pollTotal(results, expected)
-const totalDrift = Boolean(total && !total.incomplete && total.drift)
-const drift = rowDrift || totalDrift
-
-const lines = [
-  `## NOAA wire sizes, ${new Date().toISOString().slice(0, 10)}`,
-  '',
-  `Against \`docs/noaa-products.md\`, measured ${expected.date}. ` +
-    `Endpoint: drift only beyond the documented Low–High by ${ENDPOINT_BAND}x, ` +
-    `above ${show(ENDPOINT_FLOOR)}; per-poll total: beyond the summed ranges by ` +
-    `${TOTAL_BAND}x.`,
-  '',
-  '| Endpoint | Product | HTTP | Wire now | In docs | Change | Verdict |',
-  '| --- | --- | --- | --- | --- | --- | --- |'
-]
-for (const row of rows) {
-  lines.push(
-    `| \`${row.path}\` | ${row.product} | ${row.status} | ${row.wire} | ` +
-      `${row.documented} | ${row.change} | ${row.verdict} |`
-  )
-}
-lines.push('')
-if (!total || total.incomplete) {
-  lines.push(
-    '**Per-poll total: could not measure** — an `updateInterval` endpoint ' +
-      'did not answer, so the sum would understate the cost.'
-  )
-} else {
-  lines.push(
-    `**One \`updateInterval\` poll: ${show(total.measured)}** against ` +
-      `${show(total.documented)} priced in the doc, ` +
-      `${show(total.low)}–${show(total.high)} across its ranges ` +
-      `(${total.ratio >= 1 ? '+' : ''}${((total.ratio - 1) * 100).toFixed(0)}% from priced)` +
-      `${total.drift ? ' — **DRIFT**' : '.'}`
-  )
-}
-if (unmeasured > 0) {
-  lines.push(
-    '',
-    `${unmeasured} of ${results.length} endpoints could not be measured. ` +
-      'That is a NOAA outage or a network failure, not drift, and is never ' +
-      'asserted on.'
-  )
-}
-if (clientLog.length > 0) {
-  lines.push('', '### What the client reported', '')
-  for (const message of [...new Set(clientLog)]) lines.push(`- ${message}`)
-}
-if (drift) {
-  lines.push(
-    '',
-    'Re-run `node scripts/measure-noaa.mjs`, widen the Low–High of the ' +
-      'payload-size table in `docs/noaa-products.md` to the new extreme (or ' +
-      'update the row if the format changed), `wireBytes`/`wireRange` in ' +
-      '`src/endpoints.ts` and `public/config-panel.js` (`test/endpoints.test.ts` pins all three), ' +
-      'then close this. See ' +
-      'https://github.com/mark-brannan/signalk-noaa-space-weather/issues/112.'
-  )
+  report(lines)
+  output({ drift: String(drift), unmeasured: String(unmeasured) })
+  process.exit(drift ? 1 : 0)
 }
 
-report(lines)
-output({ drift: String(drift), unmeasured: String(unmeasured) })
-process.exit(drift ? 1 : 0)
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  await main()
+}
