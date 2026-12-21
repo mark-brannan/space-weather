@@ -29,7 +29,7 @@ normal suite -- an endpoint nobody measured cannot show up as missing from a
 measurement. `scripts/check-noaa-live.mjs`, run weekly by
 `.github/workflows/noaa-drift.yml`, re-measures the payload-size table against
 the live service and opens an issue when a row or the per-poll total leaves
-its documented range (plus a margin).
+its documented range (plus a margin); the event lists have an upper limit only.
 
 ## Endpoints
 
