@@ -29,7 +29,7 @@ normal suite -- an endpoint nobody measured cannot show up as missing from a
 measurement. `scripts/check-noaa-live.mjs`, run weekly by
 `.github/workflows/noaa-drift.yml`, re-measures the payload-size table against
 the live service and opens an issue when a row or the per-poll total leaves
-its documented range (plus a margin).
+its documented range (plus a margin); the event lists have an upper limit only.
 
 ## Endpoints
 
@@ -88,7 +88,7 @@ that mattered, which is part of how the totals below went stale unnoticed.
 **Every size here is a range, because NOAA's content follows the Sun.** *Wire*
 is the figure the config form prices at (the 2026-11-17 measurement); *Low* and
 *High* are the smallest and largest wire size seen across every measurement in
-this repo's history: the 2026-08-28, 2026-09-28 and 2026-11-17 tables, the
+this repo's history up to 2026-12-18: the 2026-08-28, 2026-09-28 and 2026-11-17 tables, the
 weekly drift reports of 2026-10-12 and 2026-12-15, and the 2026-12-18 run,
 rounded outward to the table's precision. The spread is solar activity, not
 the format: one record per flare in the 7-day flare list (4.9 KB in an active
@@ -100,6 +100,12 @@ Sun, at the bottom or top of a cycle, will move these again. Only a value
 outside the range, by more than the drift check's margin, is drift. The range
 is observed, not forecast: if a very active Sun runs past *High*, widen it to
 the new extreme and stop there.
+
+**The two event lists have no lower limit.** The 7-day flare list and the
+alerts archive hold one record per event, so a quiet week can take either to
+almost nothing. The drift check judges them against *High* only, and counts
+them as zero in the poll total's lower limit; their *Low* is what has been
+seen, not a bound.
 
 **This table is what `src/endpoints.ts` declares**, at the precision recorded
 here; `test/endpoints.test.ts` renders each declaration back into these units
