@@ -9,3 +9,6 @@ heading is the UTC stamp, so `agent_decisions.md#<stamp>` links one entry.
 
 ### 20261225t005637z
 - event packs commit their prepared payloads, so a pack rebuilds without the archive the peak pack drops the Kp period still running at its moment, whose final value was not yet known Undo: revert the PR ([#85](https://github.com/mark-brannan/space-weather/pull/85))
+
+### 20261225t011456z
+- a band that may be absorbed with no D-RAP reading reads Unsure, ranked between Poor and Fair a flare reading over 2 hours old counts as none past 60 degrees in an S1+ proton event absorption is never ruled out Undo: revert the PR ([#86](https://github.com/mark-brannan/space-weather/pull/86))
