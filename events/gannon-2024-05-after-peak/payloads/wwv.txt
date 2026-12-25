@@ -1,0 +1,19 @@
+:Product: Geophysical Alert Message wwv.txt
+:Issued: 2024 May 12 1825 UTC
+# Prepared by the US Dept. of Commerce, NOAA, Space Weather Prediction Center
+#
+#          Geophysical Alert Message
+#
+Solar-terrestrial indices for 11 May follow.
+Solar flux 214 and estimated planetary A-index 272.
+The estimated planetary K-index at 1800 UTC on 12 May was 2.67.
+
+Space weather for the past 24 hours has been severe.
+Geomagnetic storms reaching the G4 level occurred.
+Solar radiation storms reaching the S1 level occurred.
+Radio blackouts reaching the R3 level occurred.
+
+Space weather for the next 24 hours is predicted to be severe.
+Geomagnetic storms reaching the G4 level are likely.
+Solar radiation storms reaching the S1 level are expected.
+Radio blackouts reaching the R3 level are expected.
