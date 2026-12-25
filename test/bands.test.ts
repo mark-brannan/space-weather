@@ -467,12 +467,12 @@ describe('bandConditions: no D-RAP reading is never a clean bill', () => {
       bandConditions({ ...base, scalesNow }, NOON_UTC)
     )
     expect(without).toContain('>Unsure</td>')
-    expect(without).toContain('no D-RAP reading, so absorption is estimated')
+    expect(without).toContain('no D-RAP reading, so absorption is judged')
     expect(without).not.toContain('D-RAP is read')
     const drap = { highest_affected_frequency: leaf(0) }
     const withDrap = bandPanelMarkup(
       bandConditions({ ...base, drap }, NOON_UTC)
     )
-    expect(withDrap).not.toContain('absorption is estimated')
+    expect(withDrap).not.toContain('no D-RAP reading')
   })
 })

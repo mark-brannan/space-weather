@@ -398,7 +398,7 @@ export function bandPanelMarkup(conditions, asOf = null) {
   const now = columns.find((c) => c.current)
   const notes = [
     now && !now.floorMeasured
-      ? `${now.label}: no D-RAP reading, so absorption is estimated from the flare level.`
+      ? `${now.label}: no D-RAP reading, so absorption is judged by the flare level, if known.`
       : '',
     other
       ? `${other.label}: ceiling only &mdash; ${now?.floorMeasured ? 'D-RAP is read' : 'absorption is judged'} for the half you are in now.`
