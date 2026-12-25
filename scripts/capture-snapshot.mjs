@@ -5,6 +5,10 @@
 //
 //   npm install && npm run build && npm run site:capture
 //   node scripts/capture-snapshot.mjs --out <path>   # anywhere but the site
+//   node scripts/capture-snapshot.mjs --event events/<name>   # a past moment
+//
+// `--event` rebuilds that folder's snapshot.json from its prepared payloads,
+// with the clock stopped at its moment and no network: scripts/event-source.mjs.
 //
 // `--out` is how scripts/flare-snapshot.mjs keeps a moment without replacing
 // the site's snapshot, which only the first form ever does.
@@ -31,12 +35,14 @@ import fs from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
+import { flagValue, freezeClock, openEvent } from './event-source.mjs'
 import { outPath } from './flare-snapshot.mjs'
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
+const EVENT_DIR = flagValue(process.argv.slice(2), '--event')
 const OUT = outPath(
   process.argv.slice(2),
-  path.join(REPO, 'site', 'snapshot.json')
+  path.join(EVENT_DIR ?? path.join(REPO, 'site'), 'snapshot.json')
 )
 
 // Driven off the core's PRODUCTS registry rather than a list kept here: a
@@ -50,6 +56,8 @@ const OUT = outPath(
 // This repo's own build, not an installed copy: run `npm run build` first, or
 // the capture is of whatever dist/ last held.
 import { PRODUCTS } from '../dist/products/registry.js'
+import { aurora } from '../dist/products/aurora.js'
+import { drap } from '../dist/products/drap.js'
 import { settingsFrom } from '../dist/config.js'
 import * as auroraCache from '../dist/cache/auroraCache.js'
 import * as drapCache from '../dist/cache/drapCache.js'
@@ -57,6 +65,14 @@ import * as advisoryCache from '../dist/cache/advisoryCache.js'
 import { createClient } from '../dist/noaa/client.js'
 import { telemetryBody } from '../dist/telemetry.js'
 import { DEMO_POSITION, DEMO_PROPS } from '../dist/browser/live.js'
+import { ENDPOINTS } from '../dist/endpoints.js'
+
+// Before anything below reads the clock or the network.
+const event = EVENT_DIR ? openEvent(EVENT_DIR, ENDPOINTS) : null
+if (event) {
+  freezeClock(event.moment)
+  globalThis.fetch = event.fetch
+}
 
 // One clock for the whole capture: the vessel is at this position as of the
 // same moment the snapshot claims to be from.
@@ -157,6 +173,7 @@ const MAY_PUBLISH_NOTHING = new Set(['Alerts, Watches, and Warnings'])
 // for exactly the products a server running DEMO_PROPS would publish it for.
 // A product switched off under those settings is a hole in the demo rather
 // than a saving, so it stops the run instead: the fix is to turn it on above.
+const skipped = new Set()
 for (const product of PRODUCTS) {
   if (product.enabled && !product.enabled(settings)) {
     console.error(
@@ -164,6 +181,13 @@ for (const product of PRODUCTS) {
         'DEMO_PROPS, or the demo publishes a page with its tiles blank'
     )
     process.exit(1)
+  }
+  // Declared absent in event.json, so a known gap rather than a hole. A product
+  // missing only some of its endpoints is not skipped, and fails below.
+  if (event && product.endpoints.every(event.isAbsent)) {
+    console.log(`${product.name} is absent from this event`)
+    skipped.add(product)
+    continue
   }
   console.log(`fetching ${product.name}...`)
   if (product.metadata) publisher.meta(product.metadata(settings))
@@ -173,6 +197,10 @@ for (const product of PRODUCTS) {
     result = await product.refresh(ctx)
   } catch (err) {
     console.error(`${product.name} failed: ${err}`)
+    process.exit(1)
+  }
+  if (event?.missed.length) {
+    console.error(`${product.name} had no payload for ${event.missed}`)
     process.exit(1)
   }
   // 'awaiting-position' is the one honest way to publish nothing -- the fetch
@@ -193,8 +221,9 @@ const grids = {
   aurora: auroraCache.readAuroraCache(publisher),
   drap: drapCache.readDrapCache(publisher)
 }
+const skippedGrids = { aurora: skipped.has(aurora), drap: skipped.has(drap) }
 for (const [name, entry] of Object.entries(grids)) {
-  if (!entry?.grid) {
+  if (!entry?.grid && !skippedGrids[name]) {
     console.error(`${name} refresh left nothing in the cache`)
     process.exit(1)
   }
@@ -217,11 +246,12 @@ for (const [name, entry] of Object.entries(grids)) {
 // it just made, against the declarations. Its 24-hour window is minutes old,
 // which is the honest thing for a snapshot to say -- the diagnostics panel
 // draws that as "collecting", compares the per-fetch sizes it can already
-// judge, and withholds the day's verdict it cannot.
+// judge, and withholds the day's verdict it cannot. An event fetched nothing, so
+// it has no traffic to report: null is what the page reads as no telemetry.
 const routes = {
   advisory: advisoryCache.readAdvisoryCache(publisher),
   status: { startedAt: capturedAt, settings },
-  telemetry: telemetryBody(capturedAt, settings, client.meter)
+  telemetry: event ? null : telemetryBody(capturedAt, settings, client.meter)
 }
 if (!routes.advisory) {
   console.error('the advisory refresh left nothing in the cache')
