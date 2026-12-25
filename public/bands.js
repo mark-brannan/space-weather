@@ -401,7 +401,7 @@ export function bandPanelMarkup(conditions, asOf = null) {
       ? `${now.label}: no D-RAP reading, so absorption is estimated from the flare level.`
       : '',
     other
-      ? `${other.label}: ceiling only &mdash; D-RAP is read for the half you are in now.`
+      ? `${other.label}: ceiling only &mdash; ${now?.floorMeasured ? 'D-RAP is read' : 'absorption is judged'} for the half you are in now.`
       : '',
     conditions.polarPathsDegraded
       ? '<span class="bc-warn">Proton event (S1+): paths crossing the polar caps are degraded whatever the rows say.</span>'
