@@ -3,9 +3,11 @@ import {
   FOT_RATIO,
   MARINE_BANDS,
   VERDICT_LABEL,
+  absorptionBounds,
   bandConditions,
   bandPanelMarkup,
   bandVerdict,
+  flareCutoffHz,
   groupVerdict,
   noonAndMidnight
 } from '../public/bands.js'
@@ -354,5 +356,122 @@ describe('bandPanelMarkup', () => {
     expect(fresh).not.toContain('class="stale"')
     expect(stale).toContain('class="stale"')
     expect(none).not.toContain('Oldest input')
+  })
+})
+
+describe('flareCutoffHz: NOAA D-RAP relation for a flare', () => {
+  it("matches NOAA's own list under the sun", () => {
+    // M1 and X1 on NOAA's D-RAP documentation page. Its M5 and X5 entries are
+    // rounded: 20 and 30 MHz, where its formula gives 22 and 32.
+    for (const [flux, mhz] of [
+      [1e-5, 15],
+      [1e-4, 25]
+    ])
+      expect(flareCutoffHz(flux, 1) / 1e6).toBeCloseTo(mhz, 1)
+  })
+
+  it('tapers with the sun and is zero from the terminator on', () => {
+    expect(flareCutoffHz(1e-4, 0.5) / 1e6).toBeCloseTo(25 * 0.5 ** 0.75, 6)
+    expect(flareCutoffHz(1e-4, 0)).toBe(0)
+    expect(flareCutoffHz(1e-4, -0.5)).toBe(0)
+    expect(flareCutoffHz(0, 1)).toBe(0)
+  })
+})
+
+describe('absorptionBounds: what a flare level proves about the floor', () => {
+  const under = { ...equator, at: NOON_UTC }
+  const inMhz = (bounds: number[]) => bounds.map((hz) => Math.round(hz / 1e6))
+
+  it('brackets an R level by the flux it starts at and the next one', () => {
+    expect(inMhz(absorptionBounds({ ...under, rLevel: 0 }))).toEqual([0, 15])
+    expect(inMhz(absorptionBounds({ ...under, rLevel: 3 }))).toEqual([25, 35])
+    expect(absorptionBounds({ ...under, rLevel: 5 })[1]).toBe(Infinity)
+  })
+
+  it('is one figure with a measured flux, and open with neither', () => {
+    const [low, high] = absorptionBounds({ ...under, fluxWm2: 1e-4 })
+    expect(low).toBe(high)
+    expect(absorptionBounds(under)).toEqual([0, Infinity])
+  })
+
+  it('clears the night side, except near a pole in a proton event', () => {
+    const night = { ...equator, at: new Date('2026-03-20T00:00:00Z') }
+    expect(absorptionBounds(night)).toEqual([0, 0])
+    expect(absorptionBounds({ ...night, sLevel: 2 })).toEqual([0, 0])
+    expect(absorptionBounds({ ...night, latitude: 70, sLevel: 2 })).toEqual([
+      0,
+      Infinity
+    ])
+  })
+})
+
+describe('bandConditions: no D-RAP reading is never a clean bill', () => {
+  const at = (value: unknown, minutesAgo = 10) => ({
+    value,
+    timestamp: new Date(NOON_UTC.getTime() - minutesAgo * 60_000).toISOString()
+  })
+  const base = {
+    f107: leaf(220),
+    kp: { observed: leaf(0) },
+    position: leaf(equator)
+  }
+  const dayCells = (extra: object) => {
+    const conditions = bandConditions({ ...base, ...extra }, NOON_UTC)
+    return Object.fromEntries(
+      [...conditions.ham, ...conditions.marine].map((row) => [
+        row.label,
+        row.cells[0]?.verdict
+      ])
+    )
+  }
+
+  it('is poor through 22 MHz in an R3 blackout under the sun', () => {
+    const cells = dayCells({ scalesNow: { R: at(3) } })
+    for (const band of MARINE_BANDS) expect(cells[band.label]).toBe('poor')
+    expect(cells['80–40 m']).toBe('poor')
+  })
+
+  it('is unsure, not good, with nothing to judge absorption by', () => {
+    for (const cells of [
+      dayCells({}),
+      dayCells({ scalesNow: { R: at(0, 180) } })
+    ])
+      expect(cells['8 MHz']).toBe('unsure')
+  })
+
+  it('at R0 is unsure only where a flare below M1 could reach', () => {
+    const cells = dayCells({ scalesNow: { R: at(0) } })
+    expect(cells['8 MHz']).toBe('unsure')
+    expect(cells['22 MHz']).toBe('good')
+  })
+
+  it('takes the newer of the X-ray flux and the R level', () => {
+    const quiet = 1e-7
+    const scalesNow = { R: at(3, 10) }
+    expect(dayCells({ scalesNow, xrayFlux: at(quiet, 1) })['8 MHz']).toBe(
+      'good'
+    )
+    expect(dayCells({ scalesNow, xrayFlux: at(quiet, 60) })['8 MHz']).toBe(
+      'poor'
+    )
+  })
+
+  it('leaves the verdicts to D-RAP whenever it has a reading', () => {
+    const drap = { highest_affected_frequency: leaf(0) }
+    expect(dayCells({ drap, scalesNow: { R: at(3) } })['8 MHz']).toBe('good')
+  })
+
+  it('says in the panel that absorption was estimated', () => {
+    const scalesNow = { R: at(0) }
+    const without = bandPanelMarkup(
+      bandConditions({ ...base, scalesNow }, NOON_UTC)
+    )
+    expect(without).toContain('>Unsure</td>')
+    expect(without).toContain('no D-RAP reading, so absorption is estimated')
+    const drap = { highest_affected_frequency: leaf(0) }
+    const withDrap = bandPanelMarkup(
+      bandConditions({ ...base, drap }, NOON_UTC)
+    )
+    expect(withDrap).not.toContain('absorption is estimated')
   })
 })

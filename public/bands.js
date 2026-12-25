@@ -15,6 +15,13 @@
 //   Fair  under the MUF but above FOT_RATIO x MUF -- the top of the window,
 //         where the ceiling's day-to-day scatter decides whether it opens.
 //   Good  above the floor and at or under FOT_RATIO x MUF.
+//   Unsure  clear of the ceiling, but nothing measured says whether it is
+//         above the floor: "Good" here would be a guess in the one direction
+//         that costs a skipper a missed call.
+//
+// Without a D-RAP reading the floor is bracketed rather than ignored, from the
+// flare side: `absorptionBounds` below. A band under the bracket is Poor for
+// certain, one inside it is Unsure, one above it is judged as usual.
 //
 // The ceiling is `estimateMufHz` from hf.js -- the same model, the same
 // anchors, the same Kp storm term the gauge's MUF mark is drawn from -- taken
@@ -32,6 +39,7 @@
 // under the table rather than a change to any cell.
 import {
   MARINE_SSB_BAND_EDGES_HZ,
+  R_FLUX_FLOORS,
   S1_PFU,
   cosSolarZenith,
   estimateMufHz,
@@ -97,19 +105,86 @@ export const MARINE_BANDS = MARINE_ROW_MHZ.map((mhz) => {
   return { label: `${mhz} MHz`, bands: [[`${mhz} MHz`, hz]] }
 })
 
-const RANK = { poor: 0, fair: 1, good: 2 }
-export const VERDICT_LABEL = { good: 'Good', fair: 'Fair', poor: 'Poor' }
+const RANK = { poor: 0, unsure: 1, fair: 2, good: 3 }
+export const VERDICT_LABEL = {
+  good: 'Good',
+  fair: 'Fair',
+  unsure: 'Unsure',
+  poor: 'Poor'
+}
+
+/**
+ * How old an R level or an X-ray reading may be and still speak for now. A
+ * chosen number: one missed poll at the default hour. A flare rises in minutes
+ * and an R3 is over in about an hour, so an older reading can neither rule
+ * absorption out nor still assert it.
+ */
+const FLARE_INPUT_MAX_AGE_MS = 2 * 3_600_000
+
+/**
+ * Past this latitude, protons funnelled in by the Earth's field absorb HF by
+ * day and night, and no X-ray figure bounds that. A chosen number, the same 60
+ * degrees the storm term reaches full weight at, not a measured cap edge.
+ */
+const POLAR_LATITUDE_DEG = 60
+
+/**
+ * NOAA's D-RAP relation for a flare, at the point under the sun and tapered by
+ * the zenith angle: HAF = 10 log10(flux) + 65 MHz, x cos(zenith)^0.75, zero on
+ * the night side. The frequency losing 1 dB, the same cutoff D-RAP publishes.
+ * https://www.spaceweather.gov/content/global-d-region-absorption-prediction-documentation
+ */
+export function flareCutoffHz(fluxWm2, cosZenith) {
+  if (cosZenith <= 0 || fluxWm2 <= 0) return 0
+  const subsolarMhz = Math.max(0, 10 * Math.log10(fluxWm2) + 65)
+  return subsolarMhz * cosZenith ** 0.75 * 1e6
+}
+
+/**
+ * Where the absorption floor can be when D-RAP does not say, as `[low, high]`
+ * in Hz. The measured X-ray flux pins it; an R level brackets it, because R3
+ * says at least X1 and less than X10. Neither one leaves it open at the top.
+ */
+export function absorptionBounds({
+  fluxWm2,
+  rLevel,
+  sLevel,
+  latitude,
+  longitude,
+  at
+}) {
+  const cosZenith = cosSolarZenith(latitude, longitude, at)
+  const cutoff = (flux) => flareCutoffHz(flux, cosZenith)
+  let low = 0
+  let high = cosZenith > 0 ? Infinity : 0
+  if (Number.isFinite(fluxWm2)) low = high = cutoff(fluxWm2)
+  else if (R_FLUX_FLOORS[rLevel] !== undefined) {
+    low = cutoff(R_FLUX_FLOORS[rLevel])
+    const next = R_FLUX_FLOORS[rLevel + 1]
+    if (next !== undefined) high = cutoff(next)
+  }
+  if (sLevel >= 1 && Math.abs(latitude) >= POLAR_LATITUDE_DEG) high = Infinity
+  return [low, high]
+}
 
 /**
  * One band against one window. Null where no claim can be made: with no
  * ceiling there is nothing to judge "usable" against, and saying "Good" on
  * the floor alone is the unbacked claim the gauge refuses to make.
  */
-export function bandVerdict(hz, { floorHz, ceilingHz }) {
+export function bandVerdict(
+  hz,
+  { floorHz, floorMaxHz = floorHz, floorMeasured = true, ceilingHz }
+) {
   if (!Number.isFinite(hz) || !Number.isFinite(ceilingHz)) return null
   if (Number.isFinite(floorHz) && floorHz >= hz)
-    return { verdict: 'poor', reason: 'absorbed' }
+    return {
+      verdict: 'poor',
+      reason: floorMeasured ? 'absorbed' : 'flare'
+    }
   if (hz > ceilingHz) return { verdict: 'poor', reason: 'above-muf' }
+  if (floorMaxHz !== null && floorMaxHz >= hz)
+    return { verdict: 'unsure', reason: 'floor-unknown' }
   if (hz > FOT_RATIO * ceilingHz) return { verdict: 'fair', reason: 'near-muf' }
   return { verdict: 'good', reason: 'window' }
 }
@@ -147,6 +222,12 @@ const numberOrNull = (node) => {
   return Number.isFinite(value) ? value : null
 }
 
+/** A node's number, or null once it is too old to speak for `now`. */
+const recentNumber = (node, now) =>
+  now.getTime() - Date.parse(leafTime(node)) <= FLARE_INPUT_MAX_AGE_MS
+    ? numberOrNull(node)
+    : null
+
 /**
  * The whole panel, from the same Signal K tree `hfCard` reads. Pure: `at` is
  * a parameter so a fixture decides which column is "now".
@@ -168,11 +249,40 @@ export function bandConditions(data, at = new Date()) {
       ? estimateMufHz({ sfu, latitude, longitude, at: when, kp })
       : null
 
+  const flareInputs = [data?.xrayFlux, data?.scalesNow?.R]
+  // Whichever of the two is newer: an hours-old flux must not talk over an R
+  // level that has seen the flare since.
+  const [xray, blackout] = flareInputs.map((node) => recentNumber(node, now))
+  const fluxIsNewest =
+    xray !== null &&
+    (blackout === null ||
+      Date.parse(leafTime(flareInputs[0])) >=
+        Date.parse(leafTime(flareInputs[1])))
+  const flareInput =
+    cutoffHz !== null
+      ? null
+      : fluxIsNewest
+        ? flareInputs[0]
+        : blackout !== null
+          ? flareInputs[1]
+          : null
+
   let columns = []
   if (hasPosition) {
     const { noon, midnight } = noonAndMidnight(longitude, now)
     // Day or night at the vessel now: which column the measured floor reads.
     const isDay = cosSolarZenith(latitude, longitude, now) > 0
+    const [floorHz, floorMaxHz] =
+      cutoffHz !== null
+        ? [cutoffHz, cutoffHz]
+        : absorptionBounds({
+            fluxWm2: fluxIsNewest ? xray : null,
+            rLevel: blackout,
+            sLevel: recentNumber(data?.scalesNow?.S, now),
+            latitude,
+            longitude,
+            at: now
+          })
     columns = [
       { key: 'day', label: 'Day', at: noon, current: isDay },
       { key: 'night', label: 'Night', at: midnight, current: !isDay }
@@ -183,7 +293,8 @@ export function bandConditions(data, at = new Date()) {
         ...column,
         ceilingHz,
         ceilingEstimated: !measured && ceilingHz !== null,
-        floorHz: column.current ? cutoffHz : null,
+        floorHz: column.current ? floorHz : null,
+        floorMaxHz: column.current ? floorMaxHz : null,
         floorMeasured: column.current && cutoffHz !== null
       }
     })
@@ -200,7 +311,8 @@ export function bandConditions(data, at = new Date()) {
   const times = [
     leafTime(data?.f107),
     leafTime(data?.kp?.observed),
-    leafTime(data?.drap?.highest_affected_frequency)
+    leafTime(data?.drap?.highest_affected_frequency),
+    leafTime(flareInput)
   ].filter(Boolean)
   const oldestInputAt = times.length
     ? times.reduce((a, b) => (Date.parse(a) <= Date.parse(b) ? a : b))
@@ -225,6 +337,8 @@ export function bandConditions(data, at = new Date()) {
 
 const REASON = {
   absorbed: 'absorbed by D-RAP (measured)',
+  flare: 'absorbed, estimated from the X-ray flare level',
+  'floor-unknown': 'may be absorbed, no D-RAP reading to say',
   'above-muf': 'above the MUF',
   'near-muf': `within ${Math.round((1 - FOT_RATIO) * 100)}% under the MUF`,
   window: 'inside the window'
@@ -269,6 +383,7 @@ export function bandPanelMarkup(conditions, asOf = null) {
     '<span class="info" tabindex="0">i<span class="bubble">Our own mapping, not ' +
     'hamqsl&rsquo;s (theirs is unpublished). Each band is judged at its lower edge. ' +
     '<b>Poor</b>: under the D-RAP absorption cutoff, or above the MUF. ' +
+    '<b>Unsure</b>: no D-RAP reading, and the flare level cannot rule absorption out. ' +
     `<b>Fair</b>: in the top ${Math.round((1 - FOT_RATIO) * 100)}% under the MUF. ` +
     `<b>Good</b>: below that (the conventional optimum working frequency, ${FOT_RATIO}&times;MUF) ` +
     'and above the cutoff. The MUF is the same estimate the gauge marks &mdash; F10.7, ' +
@@ -280,7 +395,11 @@ export function bandPanelMarkup(conditions, asOf = null) {
   }
   const { columns } = conditions
   const other = columns.find((c) => !c.current)
+  const now = columns.find((c) => c.current)
   const notes = [
+    now && !now.floorMeasured
+      ? `${now.label}: no D-RAP reading, so absorption is estimated from the flare level.`
+      : '',
     other
       ? `${other.label}: ceiling only &mdash; D-RAP is read for the half you are in now.`
       : '',
