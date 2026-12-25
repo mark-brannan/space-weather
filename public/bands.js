@@ -129,6 +129,13 @@ const FLARE_INPUT_MAX_AGE_MS = 2 * 3_600_000
 const POLAR_LATITUDE_DEG = 60
 
 /**
+ * What one press of the tile's D-RAP button downloads. A copy of
+ * `DRAP.wireBytes` in src/endpoints.ts, which the page cannot import;
+ * test/bands.test.ts holds the two together.
+ */
+export const DRAP_WIRE_BYTES = 2919
+
+/**
  * NOAA's D-RAP relation for a flare, at the point under the sun and tapered by
  * the zenith angle: HAF = 10 log10(flux) + 65 MHz, x cos(zenith)^0.75, zero on
  * the night side. The frequency losing 1 dB, the same cutoff D-RAP publishes.
@@ -163,9 +170,12 @@ export function absorptionBounds({
     const next = R_FLUX_FLOORS[rLevel + 1]
     if (next !== undefined) high = cutoff(next)
   }
-  if (sLevel >= 1 && Math.abs(latitude) >= POLAR_LATITUDE_DEG) high = Infinity
+  if (inPolarProtonEvent(sLevel, latitude)) high = Infinity
   return [low, high]
 }
+
+const inPolarProtonEvent = (sLevel, latitude) =>
+  sLevel >= 1 && Math.abs(latitude) >= POLAR_LATITUDE_DEG
 
 /**
  * One band against one window. Null where no claim can be made: with no
@@ -228,6 +238,41 @@ const recentNumber = (node, now) =>
     ? numberOrNull(node)
     : null
 
+/** The R level an X-ray flux amounts to. */
+const rLevelOf = (fluxWm2) =>
+  R_FLUX_FLOORS.findLastIndex((floor) => fluxWm2 >= floor)
+
+/**
+ * The flare reading to judge absorption by: the X-ray flux or the R level,
+ * whichever is newer, because an hours-old flux must not talk over an R level
+ * that has seen the flare since. Null when neither is recent.
+ */
+function flareReading(data, now) {
+  const xray = data?.xrayFlux
+  const blackout = data?.scalesNow?.R
+  const fluxWm2 = recentNumber(xray, now)
+  const rLevel = recentNumber(blackout, now)
+  if (fluxWm2 === null && rLevel === null) return null
+  const fluxIsNewest =
+    rLevel === null ||
+    (fluxWm2 !== null &&
+      Date.parse(leafTime(xray)) >= Date.parse(leafTime(blackout)))
+  return fluxIsNewest
+    ? { node: xray, fluxWm2, rLevel: rLevelOf(fluxWm2) }
+    : { node: blackout, fluxWm2: null, rLevel }
+}
+
+/**
+ * What the column that is not now is called. Solar time at the vessel decides
+ * whether the next daylight is today's or tomorrow's.
+ */
+function forecastLabel(isDay, longitude, now) {
+  if (isDay) return 'Tonight'
+  const utcHours = now.getUTCHours() + now.getUTCMinutes() / 60
+  const solarHours = (utcHours + longitude / 15 + 24) % 24
+  return solarHours < 12 ? 'Today' : 'Tomorrow'
+}
+
 /**
  * The whole panel, from the same Signal K tree `hfCard` reads. Pure: `at` is
  * a parameter so a fixture decides which column is "now".
@@ -249,23 +294,9 @@ export function bandConditions(data, at = new Date()) {
       ? estimateMufHz({ sfu, latitude, longitude, at: when, kp })
       : null
 
-  const flareInputs = [data?.xrayFlux, data?.scalesNow?.R]
-  // Whichever of the two is newer: an hours-old flux must not talk over an R
-  // level that has seen the flare since.
-  const [xray, blackout] = flareInputs.map((node) => recentNumber(node, now))
-  const fluxIsNewest =
-    xray !== null &&
-    (blackout === null ||
-      Date.parse(leafTime(flareInputs[0])) >=
-        Date.parse(leafTime(flareInputs[1])))
-  const flareInput =
-    cutoffHz !== null
-      ? null
-      : fluxIsNewest
-        ? flareInputs[0]
-        : blackout !== null
-          ? flareInputs[1]
-          : null
+  const flare = cutoffHz === null ? flareReading(data, now) : null
+  const sLevel = recentNumber(data?.scalesNow?.S, now)
+  const polarProtonEvent = hasPosition && inPolarProtonEvent(sLevel, latitude)
 
   let columns = []
   if (hasPosition) {
@@ -276,16 +307,25 @@ export function bandConditions(data, at = new Date()) {
       cutoffHz !== null
         ? [cutoffHz, cutoffHz]
         : absorptionBounds({
-            fluxWm2: fluxIsNewest ? xray : null,
-            rLevel: blackout,
-            sLevel: recentNumber(data?.scalesNow?.S, now),
+            fluxWm2: flare?.fluxWm2,
+            rLevel: flare?.rLevel,
+            sLevel,
             latitude,
             longitude,
             at: now
           })
+    const forecast = forecastLabel(isDay, longitude, now)
+    // No flare lasts into the other column, but the protons behind a polar
+    // event absorb day and night, so there the forecast is left open too.
+    const forecastFloorMaxHz = polarProtonEvent ? Infinity : null
     columns = [
-      { key: 'day', label: 'Day', at: noon, current: isDay },
-      { key: 'night', label: 'Night', at: midnight, current: !isDay }
+      { key: 'day', label: isDay ? 'Day' : forecast, at: noon, current: isDay },
+      {
+        key: 'night',
+        label: isDay ? forecast : 'Night',
+        at: midnight,
+        current: !isDay
+      }
     ].map((column) => {
       const measured = column.current && measuredMufHz !== null
       const ceilingHz = measured ? measuredMufHz : estimateAt(column.at)
@@ -294,7 +334,7 @@ export function bandConditions(data, at = new Date()) {
         ceilingHz,
         ceilingEstimated: !measured && ceilingHz !== null,
         floorHz: column.current ? floorHz : null,
-        floorMaxHz: column.current ? floorMaxHz : null,
+        floorMaxHz: column.current ? floorMaxHz : forecastFloorMaxHz,
         floorMeasured: column.current && cutoffHz !== null
       }
     })
@@ -312,7 +352,7 @@ export function bandConditions(data, at = new Date()) {
     leafTime(data?.f107),
     leafTime(data?.kp?.observed),
     leafTime(data?.drap?.highest_affected_frequency),
-    leafTime(flareInput)
+    leafTime(flare?.node)
   ].filter(Boolean)
   const oldestInputAt = times.length
     ? times.reduce((a, b) => (Date.parse(a) <= Date.parse(b) ? a : b))
@@ -330,6 +370,8 @@ export function bandConditions(data, at = new Date()) {
     columns,
     ham: rows(HAM_BAND_GROUPS),
     marine: rows(MARINE_BANDS),
+    rLevel: flare?.rLevel ?? null,
+    polarProtonEvent,
     polarPathsDegraded: protonPfu !== null && protonPfu >= S1_PFU,
     oldestInputAt
   }
@@ -338,7 +380,7 @@ export function bandConditions(data, at = new Date()) {
 const REASON = {
   absorbed: 'absorbed by D-RAP (measured)',
   flare: 'absorbed, estimated from the X-ray flare level',
-  'floor-unknown': 'may be absorbed, no D-RAP reading to say',
+  'floor-unknown': 'may be absorbed, nothing measured says',
   'above-muf': 'above the MUF',
   'near-muf': `within ${Math.round((1 - FOT_RATIO) * 100)}% under the MUF`,
   window: 'inside the window'
@@ -373,17 +415,82 @@ function tableMarkup(caption, rows, columns) {
   return `<table class="bc-table"><caption>${caption}</caption><thead><tr><td></td>${head}</tr></thead><tbody>${body}</tbody></table>`
 }
 
+/** The rows of the column marked now that read Unsure, named in one phrase. */
+function unsureRows({ columns, ham, marine }) {
+  const now = columns.findIndex((column) => column.current)
+  const unsure = (rows) =>
+    rows
+      .filter((row) => row.cells[now]?.verdict === 'unsure')
+      .map((row) => row.label)
+  const hamLabels = unsure(ham)
+  const marineLabels = unsure(marine)
+  if (hamLabels.length + marineLabels.length === ham.length + marine.length)
+    return 'Any band'
+  const marineMhz = marineLabels.map((label) => label.replace(' MHz', ''))
+  return [
+    hamLabels.join(', '),
+    marineMhz.length ? `${marineMhz.join(', ')} MHz marine` : ''
+  ]
+    .filter(Boolean)
+    .join(' and ')
+}
+
+/** What is going on now that decides absorption, in a sentence or two. */
+function absorptionCause({ columns, rLevel, polarProtonEvent }) {
+  const isDay = columns.find((column) => column.current).key === 'day'
+  const flare = !isDay
+    ? 'Flares absorb nothing at night.'
+    : rLevel === null
+      ? 'No recent flare reading.'
+      : rLevel === 0
+        ? 'No radio blackout now.'
+        : `R${rLevel} radio blackout now.`
+  return polarProtonEvent
+    ? `${flare} Proton event near the pole.`
+    : flare
+}
+
+const SETTINGS_LINK =
+  '<a href="../admin/#/apps/configuration/signalk-noaa-space-weather">plugin settings</a>'
+
 /**
- * The panel as markup. `asOf` is the page's own formatting of
+ * What stands in for a missing D-RAP reading, and how to get one. The way out
+ * is given only where something is Unsure, and only what can work: `drap` is
+ * null with no plugin running, and one already on its schedule has no setting
+ * left to turn on.
+ */
+function absorptionNotes(conditions, drap) {
+  const cause = absorptionCause(conditions)
+  const unsure = unsureRows(conditions)
+  if (!unsure)
+    return [
+      conditions.rLevel === null
+        ? cause
+        : `${cause} With no D-RAP reading, absorption is estimated from the flare level.`
+    ]
+  return [
+    `${cause} ${unsure} may be open or absorbed.`,
+    drap
+      ? `Press &ldquo;${drap.buttonLabel}&rdquo; for NOAA&rsquo;s reading here, about ${Math.round(DRAP_WIRE_BYTES / 1024)} KB.`
+      : '',
+    drap && !drap.scheduled
+      ? `To keep it current, turn on HF absorption in the ${SETTINGS_LINK}.`
+      : ''
+  ]
+}
+
+/**
+ * The panel as markup. `drap` is the tile's button as the page has it:
+ * its label, and whether D-RAP is on a schedule. `asOf` is the page's own formatting of
  * `oldestInputAt` and whether it is stale, so this module needs no clock
  * policy of its own.
  */
-export function bandPanelMarkup(conditions, asOf = null) {
+export function bandPanelMarkup(conditions, asOf = null, drap = null) {
   const info =
     '<span class="info" tabindex="0">i<span class="bubble">Our own mapping, not ' +
     'hamqsl&rsquo;s (theirs is unpublished). Each band is judged at its lower edge. ' +
     '<b>Poor</b>: under the D-RAP absorption cutoff, or above the MUF. ' +
-    '<b>Unsure</b>: no D-RAP reading, and the flare level cannot rule absorption out. ' +
+    '<b>Unsure</b>: no D-RAP reading, and the flare level cannot rule absorption out, or a proton event near the pole. ' +
     `<b>Fair</b>: in the top ${Math.round((1 - FOT_RATIO) * 100)}% under the MUF. ` +
     `<b>Good</b>: below that (the conventional optimum working frequency, ${FOT_RATIO}&times;MUF) ` +
     'and above the cutoff. The MUF is the same estimate the gauge marks &mdash; F10.7, ' +
@@ -397,12 +504,10 @@ export function bandPanelMarkup(conditions, asOf = null) {
   const other = columns.find((c) => !c.current)
   const now = columns.find((c) => c.current)
   const notes = [
-    now && !now.floorMeasured
-      ? `${now.label}: no D-RAP reading, so absorption is judged by the flare level, if known.`
-      : '',
-    other
-      ? `${other.label}: ceiling only &mdash; ${now?.floorMeasured ? 'D-RAP is read' : 'absorption is judged'} for the half you are in now.`
-      : '',
+    ...(now.floorMeasured ? [] : absorptionNotes(conditions, drap)),
+    conditions.polarProtonEvent
+      ? `${other.label}: may be absorbed &mdash; a proton event absorbs HF near the pole day and night.`
+      : `${other.label}: ceiling only &mdash; ${now.floorMeasured ? 'D-RAP is read' : 'absorption is judged'} for the half you are in now.`,
     conditions.polarPathsDegraded
       ? '<span class="bc-warn">Proton event (S1+): paths crossing the polar caps are degraded whatever the rows say.</span>'
       : '',
