@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.8](https://github.com/mark-brannan/space-weather/compare/v0.1.7...v0.1.8) (2026-12-26)
+
+
+### Fixed
+
+* **hf:** no false Good without a D-RAP reading ([#86](https://github.com/mark-brannan/space-weather/issues/86)) ([5fa9eca](https://github.com/mark-brannan/space-weather/commit/5fa9eca1712a6adf530824621bc74367cca3cf88))
+
 ## [0.1.7](https://github.com/mark-brannan/space-weather/compare/v0.1.6...v0.1.7) (2026-12-18)
 
 
