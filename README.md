@@ -43,7 +43,7 @@ the test rig's; the page is the shipping page.*
   [signalk-noaa-space-weather](https://github.com/mark-brannan/signalk-noaa-space-weather)
   runs it inside Signal K.
 - **In your own code.** `npm install space-weather`: parsers, products, the
-  page. [CLAUDE.md](CLAUDE.md) maps it.
+  page. [AGENTS.md](AGENTS.md) maps it.
 
 ## What it publishes
 
@@ -73,7 +73,7 @@ npm install && npm run build && npm test
 Tests run with no network, against dated NOAA captures in `examples/`.
 [CONTRIBUTING.md](CONTRIBUTING.md) has the setup and the rules,
 [docs/development.md](docs/development.md) the rig that shows the page
-without a server, and [CLAUDE.md](CLAUDE.md) the architecture and the
+without a server, and [AGENTS.md](AGENTS.md) the architecture and the
 constraints that bite.
 
 ## Licence
