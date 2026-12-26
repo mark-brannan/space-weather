@@ -13,7 +13,7 @@ Two files, and they do not overlap:
 
 - **[README.md](README.md)** — the app: what it shows, where it runs, and
   the ways to get it.
-- **[CLAUDE.md](CLAUDE.md)** — what the codebase *is* and how to work here:
+- **[AGENTS.md](AGENTS.md)** — what the codebase *is* and how to work here:
   the architecture, the non-obvious constraints that will bite you (offline
   tests, NOAA changing payload shapes, notification loudness, the page that
   ships three ways), and the conventions and pull request rules. **This is the
