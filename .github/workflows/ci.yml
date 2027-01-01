@@ -33,7 +33,18 @@ jobs:
 
       - run: npm ci
       - run: npm run build
-      - run: npm test
+      # One leg measures; the other just tests, so the suite never runs twice on a leg.
+      - if: matrix.node != 24
+        run: npm test
+      - if: matrix.node == 24
+        run: npm run coverage
+      # On main too: main's report at a PR's merge base is what the total's delta is measured against.
+      - if: matrix.node == 24
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: coverage
+          path: coverage/cobertura-coverage.xml
+          retention-days: 90
 
   # A second tsc pass over the test tree, which the build deliberately
   # excludes; platform-independent, so once is enough.
@@ -135,6 +146,19 @@ jobs:
       contents: read
       pull-requests: write
     uses: mark-brannan/.github/.github/workflows/complexity.yml@main
+
+  # Of the lines a pull request changes, the share the tests hit; the total's
+  # move against main's report at the merge base. A measurement, not a gate,
+  # so it stays out of ci-gate's needs.
+  coverage:
+    needs: test
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: write
+    uses: mark-brannan/.github/.github/workflows/coverage.yml@main
+    with:
+      report: cobertura-coverage.xml
 
   # The single required status check, shared across repositories: the `gate`
   # job of mark-brannan/.github's reusable ci-gate workflow, which fails

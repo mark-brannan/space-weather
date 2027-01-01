@@ -1,14 +1,18 @@
 import { describe, expect, it } from 'vitest'
 import {
+  DRAP_WIRE_BYTES,
   FOT_RATIO,
   MARINE_BANDS,
   VERDICT_LABEL,
+  absorptionBounds,
   bandConditions,
   bandPanelMarkup,
   bandVerdict,
+  flareCutoffHz,
   groupVerdict,
   noonAndMidnight
 } from '../public/bands.js'
+import { DRAP } from '../src/endpoints.js'
 
 const leaf = (value: unknown) => ({ value, timestamp: '2026-08-26T12:00:00Z' })
 
@@ -133,13 +137,25 @@ describe('bandConditions: day/night columns', () => {
     position: leaf(equator)
   }
 
-  it('labels the columns Day and Night, at local noon and midnight', () => {
+  it('labels the columns, at local noon and midnight', () => {
     const { columns } = bandConditions(data, NOON_UTC)
     expect(columns.map((c) => c.key)).toEqual(['day', 'night'])
-    expect(columns.map((c) => c.label)).toEqual(['Day', 'Night'])
+    expect(columns.map((c) => c.label)).toEqual(['Day', 'Tonight'])
     const { noon, midnight } = noonAndMidnight(0, NOON_UTC)
     expect(columns[0].at).toEqual(noon)
     expect(columns[1].at).toEqual(midnight)
+  })
+
+  it('names the next daylight by the solar day it falls in', () => {
+    const labels = (iso: string, longitude = 0) =>
+      bandConditions(
+        { ...data, position: leaf({ latitude: 0, longitude }) },
+        new Date(iso)
+      ).columns.map((c) => c.label)
+    expect(labels('2026-03-20T22:00:00Z')).toEqual(['Tomorrow', 'Night'])
+    expect(labels('2026-03-20T02:00:00Z')).toEqual(['Today', 'Night'])
+    // 08:00 UTC is 22:00 solar time the evening before, at 150 W.
+    expect(labels('2026-03-20T08:00:00Z', -150)).toEqual(['Tomorrow', 'Night'])
   })
 
   it('marks the column the vessel is currently in, and only one of them', () => {
@@ -354,5 +370,221 @@ describe('bandPanelMarkup', () => {
     expect(fresh).not.toContain('class="stale"')
     expect(stale).toContain('class="stale"')
     expect(none).not.toContain('Oldest input')
+  })
+})
+
+describe('flareCutoffHz: NOAA D-RAP relation for a flare', () => {
+  it("matches NOAA's own list under the sun", () => {
+    // M1 and X1 on NOAA's D-RAP documentation page. Its M5 and X5 entries are
+    // rounded: 20 and 30 MHz, where its formula gives 22 and 32.
+    for (const [flux, mhz] of [
+      [1e-5, 15],
+      [1e-4, 25]
+    ])
+      expect(flareCutoffHz(flux, 1) / 1e6).toBeCloseTo(mhz, 1)
+  })
+
+  it('tapers with the sun and is zero from the terminator on', () => {
+    expect(flareCutoffHz(1e-4, 0.5) / 1e6).toBeCloseTo(25 * 0.5 ** 0.75, 6)
+    expect(flareCutoffHz(1e-4, 0)).toBe(0)
+    expect(flareCutoffHz(1e-4, -0.5)).toBe(0)
+    expect(flareCutoffHz(0, 1)).toBe(0)
+  })
+})
+
+describe('absorptionBounds: what a flare level proves about the floor', () => {
+  const under = { ...equator, at: NOON_UTC }
+  const inMhz = (bounds: number[]) => bounds.map((hz) => Math.round(hz / 1e6))
+
+  it('brackets an R level by the flux it starts at and the next one', () => {
+    expect(inMhz(absorptionBounds({ ...under, rLevel: 0 }))).toEqual([0, 15])
+    expect(inMhz(absorptionBounds({ ...under, rLevel: 3 }))).toEqual([25, 35])
+    expect(absorptionBounds({ ...under, rLevel: 5 })[1]).toBe(Infinity)
+  })
+
+  it('is one figure with a measured flux, and open with neither', () => {
+    const [low, high] = absorptionBounds({ ...under, fluxWm2: 1e-4 })
+    expect(low).toBe(high)
+    expect(absorptionBounds(under)).toEqual([0, Infinity])
+  })
+
+  it('clears the night side, except near a pole in a proton event', () => {
+    const night = { ...equator, at: new Date('2026-03-20T00:00:00Z') }
+    expect(absorptionBounds(night)).toEqual([0, 0])
+    expect(absorptionBounds({ ...night, sLevel: 2 })).toEqual([0, 0])
+    expect(absorptionBounds({ ...night, latitude: 70, sLevel: 2 })).toEqual([
+      0,
+      Infinity
+    ])
+  })
+})
+
+describe('bandConditions: no D-RAP reading is never a clean bill', () => {
+  const at = (value: unknown, minutesAgo = 10) => ({
+    value,
+    timestamp: new Date(NOON_UTC.getTime() - minutesAgo * 60_000).toISOString()
+  })
+  const base = {
+    f107: leaf(220),
+    kp: { observed: leaf(0) },
+    position: leaf(equator)
+  }
+  const dayCells = (extra: object) => {
+    const conditions = bandConditions({ ...base, ...extra }, NOON_UTC)
+    return Object.fromEntries(
+      [...conditions.ham, ...conditions.marine].map((row) => [
+        row.label,
+        row.cells[0]?.verdict
+      ])
+    )
+  }
+
+  it('is poor through 22 MHz in an R3 blackout under the sun', () => {
+    const cells = dayCells({ scalesNow: { R: at(3) } })
+    for (const band of MARINE_BANDS) expect(cells[band.label]).toBe('poor')
+    expect(cells['80–40 m']).toBe('poor')
+  })
+
+  it('is unsure, not good, with nothing to judge absorption by', () => {
+    for (const cells of [
+      dayCells({}),
+      dayCells({ scalesNow: { R: at(0, 180) } })
+    ])
+      expect(cells['8 MHz']).toBe('unsure')
+  })
+
+  it('at R0 is unsure only where a flare below M1 could reach', () => {
+    const cells = dayCells({ scalesNow: { R: at(0) } })
+    expect(cells['8 MHz']).toBe('unsure')
+    expect(cells['22 MHz']).toBe('good')
+  })
+
+  it('takes the newer of the X-ray flux and the R level', () => {
+    const quiet = 1e-7
+    const scalesNow = { R: at(3, 10) }
+    expect(dayCells({ scalesNow, xrayFlux: at(quiet, 1) })['8 MHz']).toBe(
+      'good'
+    )
+    expect(dayCells({ scalesNow, xrayFlux: at(quiet, 60) })['8 MHz']).toBe(
+      'poor'
+    )
+  })
+
+  it('leaves the verdicts to D-RAP whenever it has a reading', () => {
+    const drap = { highest_affected_frequency: leaf(0) }
+    expect(dayCells({ drap, scalesNow: { R: at(3) } })['8 MHz']).toBe('good')
+  })
+
+  it('says in the panel that absorption was estimated', () => {
+    const scalesNow = { R: at(0) }
+    const without = bandPanelMarkup(
+      bandConditions({ ...base, scalesNow }, NOON_UTC)
+    )
+    expect(without).toContain('>Unsure</td>')
+    expect(without).toContain('No radio blackout now.')
+    expect(without).not.toContain('D-RAP is read')
+    const drap = { highest_affected_frequency: leaf(0) }
+    const withDrap = bandPanelMarkup(
+      bandConditions({ ...base, drap }, NOON_UTC)
+    )
+    expect(withDrap).not.toContain('radio blackout now')
+  })
+})
+
+describe('bandConditions: a proton event near the pole', () => {
+  const polar = (extra: object, latitude = 65) =>
+    bandConditions(
+      {
+        f107: leaf(220),
+        kp: { observed: leaf(0) },
+        position: leaf({ latitude, longitude: 0 }),
+        scalesNow: { S: leaf(2) },
+        ...extra
+      },
+      NOON_UTC
+    )
+  const tonight = (conditions: ReturnType<typeof polar>) =>
+    [...conditions.ham, ...conditions.marine].map((r) => r.cells[1]?.verdict)
+
+  it('leaves no band Good or Fair in the forecast column', () => {
+    expect(tonight(polar({}))).toContain('unsure')
+    for (const verdict of tonight(polar({})))
+      expect(['unsure', 'poor']).toContain(verdict)
+  })
+
+  it('does so with a D-RAP reading too, which speaks only for now', () => {
+    const drap = { highest_affected_frequency: leaf(0) }
+    expect(tonight(polar({ drap }))).toContain('unsure')
+    expect(bandPanelMarkup(polar({ drap }))).toContain(
+      'Tonight: may be absorbed'
+    )
+  })
+
+  it('leaves the forecast alone nearer the equator or with no event', () => {
+    expect(tonight(polar({}, 50))).toContain('good')
+    expect(tonight(polar({ scalesNow: { S: leaf(0) } }))).toContain('good')
+  })
+})
+
+describe('bandPanelMarkup: the note with no D-RAP reading', () => {
+  const panel = (
+    extra: object,
+    drap: object | null = { buttonLabel: 'Fetch once', scheduled: false },
+    at = NOON_UTC
+  ) =>
+    bandPanelMarkup(
+      bandConditions(
+        {
+          f107: leaf(220),
+          kp: { observed: leaf(0) },
+          position: leaf(equator),
+          ...extra
+        },
+        at
+      ),
+      null,
+      drap
+    )
+  const R = (level: number) => ({
+    scalesNow: { R: { value: level, timestamp: NOON_UTC.toISOString() } }
+  })
+
+  it('names the unsure bands, the button, its size and the setting', () => {
+    const markup = panel(R(3))
+    expect(markup).toContain(
+      'R3 radio blackout now. 12–10 m may be open or absorbed.'
+    )
+    expect(markup).toContain('Press &ldquo;Fetch once&rdquo;')
+    expect(markup).toContain('about 3 KB')
+    expect(markup).toContain('plugin settings</a>')
+    expect(DRAP_WIRE_BYTES).toBe(DRAP.wireBytes)
+  })
+
+  it('points at no setting when D-RAP is already scheduled', () => {
+    const markup = panel(R(3), { buttonLabel: 'Refresh', scheduled: true })
+    expect(markup).toContain('Press &ldquo;Refresh&rdquo;')
+    expect(markup).not.toContain('plugin settings')
+  })
+
+  it('offers no press with no plugin to fetch with', () => {
+    expect(panel(R(3), null)).not.toContain('Press')
+  })
+
+  it('says so when there is no blackout, and no flare reading', () => {
+    expect(panel(R(0))).toContain('No radio blackout now.')
+    expect(panel({})).toContain('No recent flare reading.')
+  })
+
+  it('reads the R level off the X-ray flux when that is the newer', () => {
+    const xrayFlux = { value: 6e-5, timestamp: NOON_UTC.toISOString() }
+    expect(panel({ xrayFlux })).toContain('R2 radio blackout now.')
+  })
+
+  it('asks for nothing when no band is unsure', () => {
+    const midnight = new Date('2026-03-20T00:00:00Z')
+    const markup = panel({}, undefined, midnight)
+    expect(markup).toContain('Flares absorb nothing at night.')
+    expect(markup).not.toContain('Press')
+    expect(markup).not.toContain('>Unsure</td>')
   })
 })

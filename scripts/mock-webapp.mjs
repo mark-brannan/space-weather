@@ -845,6 +845,17 @@ const STATES = {
     // with the widest MUF/headline text, so the SFI badge's flex-middle
     // spacing gets checked against the tile's most crowded layout too.
   },
+  blackout: {
+    // An R3 with D-RAP and GOES flux both off, so the R level is all the band
+    // table has to judge absorption by. The case it once read "Good" in.
+    label: 'Radio blackout, D-RAP off',
+    observed: { G: 0, S: 0, R: 3 },
+    peak24h: { G: 0, S: 0, R: 3 },
+    kpObserved: 2.33,
+    series: series({ peakKp: 3.67, peakInMin: 1800 }),
+    sfi: 220,
+    fluxesOff: true
+  },
   stalled: {
     // NOAA's `observed` column has stalled: the last measured bin is 21 hours
     // back, so most of the day sits in the past still marked `estimated`.
@@ -1084,7 +1095,7 @@ function payload(name, s) {
             : leaf(iso(age), age)
         }
       }
-      if (s.observed === null) return null
+      if (s.observed === null || s.fluxesOff) return null
       // Off the worse of R and S, not R alone: both scales raise the same
       // absorption floor -- flare X-rays on the sunlit side, solar protons
       // over the polar caps -- so an S4 with a quiet R still shuts the low
@@ -1097,7 +1108,7 @@ function payload(name, s) {
       }
     }
     case 'xrayFlux': {
-      if (s.observed === null) return null
+      if (s.observed === null || s.fluxesOff) return null
       // A leaf that also carries a child, which is what the plugin publishes:
       // `trend` is derived from the same series `xray_flux` samples, so it
       // hangs off it rather than beside it. A rising floor while a blackout is
@@ -1114,7 +1125,7 @@ function payload(name, s) {
       }
     }
     case 'protonFlux': {
-      if (s.observed === null) return null
+      if (s.observed === null || s.fluxesOff) return null
       // In pfu the S levels are decades from 10, and the path carries SI.
       const now = Math.pow(10, s.observed.S) * 1e4
       const peak = Math.pow(10, s.peak24h.S + 0.3) * 1e4

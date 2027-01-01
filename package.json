@@ -48,6 +48,7 @@
     "typecheck": "tsc -p tsconfig.test.json",
     "watch": "npm run build -- -w",
     "test": "vitest run",
+    "coverage": "vitest run --coverage --coverage.reporter=text-summary --coverage.reporter=cobertura --coverage.include=\"src/**/*.ts\" --coverage.include=\"site/**/*.js\" --coverage.include=\"public/**/*.js\" --coverage.include=\"scripts/**/*.mjs\"",
     "dev:webapp": "node scripts/mock-webapp.mjs",
     "dev:webapp:mock": "node scripts/mock-webapp.mjs --mock",
     "dev:webapp:stop": "node scripts/webapp-ctl.mjs stop",
@@ -84,6 +85,7 @@
   },
   "devDependencies": {
     "@types/node": "^26.1.2",
+    "@vitest/coverage-v8": "^5.1.2",
     "playwright": "^1.62.1",
     "prettier": "^3.4.2",
     "typescript": "^7.0.2",

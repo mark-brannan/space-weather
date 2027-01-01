@@ -1,7 +1,7 @@
 # Development environment
 
 How to see the page without a server, and the scripts that keep the fixtures
-and the measurements honest. [`CLAUDE.md`](../CLAUDE.md) keeps the handful of
+and the measurements honest. [`AGENTS.md`](../AGENTS.md) keeps the handful of
 things that bite before you get this far.
 
 ## Pictures for a PR

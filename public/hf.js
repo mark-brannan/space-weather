@@ -56,6 +56,13 @@ export const TREND_RISING = 1.2
 export const S1_PFU = 10
 const PFU_TO_SI = 1e4
 
+/**
+ * The 1-8 A X-ray flux (W/m2) each R level starts at, by level: M1, M5, X1,
+ * X10 and X20. R0 starts at nothing.
+ * https://www.spaceweather.gov/noaa-scales-explanation
+ */
+export const R_FLUX_FLOORS = [0, 1e-5, 5e-5, 1e-4, 1e-3, 2e-3]
+
 /** The published proton flux is SI (m^-2.s^-1.sr^-1); the S scale, and every
  * operator, is quoted in pfu. */
 export const toPfu = (si) => (si === null ? null : si / PFU_TO_SI)

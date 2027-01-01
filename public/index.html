@@ -642,7 +642,7 @@
   .bc-good { color: var(--sev-1); }
   .bc-fair { color: var(--sev-3); }
   .bc-poor { color: var(--sev-4); }
-  .bc-none { color: var(--text-dim); }
+  .bc-unsure, .bc-none { color: var(--text-dim); }
   .bc-notes, .bc-empty { font-size: 0.64rem; color: var(--text-dim); margin-top: 4px; }
   .bc-notes .bc-warn { color: var(--sev-4); }
   .bc-notes .stale { color: var(--sev-3); }
@@ -2126,7 +2126,11 @@ import { DEFAULT_RADIUS_DEG, KM_TO_NM, LAYER_IDS, MAP_GROUND, MAX_RADIUS_DEG, MI
     const asOf = bands.oldestInputAt
       ? { text: fmtTime(bands.oldestInputAt), stale: isStale(bands.oldestInputAt) }
       : null;
-    body.innerHTML = sfiRow + strip + bandPanelMarkup(bands, asOf) + protonRow + trendRow;
+    // No status is no plugin to fetch with, so the panel does not offer to.
+    const drap = latest.status
+      ? { buttonLabel: drapButtonLabel(), scheduled: drapScheduled }
+      : null;
+    body.innerHTML = sfiRow + strip + bandPanelMarkup(bands, asOf, drap) + protonRow + trendRow;
   }
 
   /**
@@ -3694,9 +3698,10 @@ import { DEFAULT_RADIUS_DEG, KM_TO_NM, LAYER_IDS, MAP_GROUND, MAX_RADIUS_DEG, MI
   // The D-RAP grid is small, so the disclosure is about what the press does
   // rather than what it costs -- the opposite of aurora's, where the payload
   // is the whole argument.
+  const drapButtonLabel = () => (drapScheduled ? 'Refresh' : 'Fetch once')
   function labelDrapButton(button) {
     if (!button || button.disabled || button.dataset.holding) return
-    button.textContent = drapScheduled ? 'Refresh' : 'Fetch once'
+    button.textContent = drapButtonLabel()
     button.title = drapScheduled
       ? 'Fetch the D-RAP grid now instead of waiting for the next update.'
       : 'Automatic updates are off. Fetches the D-RAP grid once, now.'
