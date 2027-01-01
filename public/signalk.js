@@ -105,6 +105,9 @@ const TELEMETRY = plugin('telemetry')
 // The server's own API, not a Signal K path, so it hangs off neither helper.
 const UNIT_PREFERENCES = '/signalk/v1/unitpreferences/active'
 
+// A resource of the `coastlines` plugin, which space-weather depends on.
+const COASTLINE = '/signalk/v2/api/resources/geojson/ne-coastline-50m'
+
 // Thrown by getJson on 401/403 so refresh() can tell "you're not logged in"
 // apart from "nothing published yet" (both used to render as the same
 // blank/zero UI, which is indistinguishable from a broken plugin).
@@ -167,6 +170,23 @@ export async function fetchGridCache(which) {
 export function retryAfterSeconds(header) {
   const seconds = Number(header)
   return Number.isFinite(seconds) && seconds > 0 ? Math.ceil(seconds) : null
+}
+
+/**
+ * The world coastline as GeoJSON, from the `coastlines` plugin. The default
+ * cache mode, unlike `getJson`: the server's ETag makes a repeat visit a 304
+ * rather than another half megabyte.
+ */
+export async function fetchCoastline() {
+  const res = await fetch(COASTLINE, { headers: { Accept: 'application/json' } })
+  if (res.status === 401 || res.status === 403) {
+    throw new AuthRequiredError(COASTLINE)
+  }
+  if (!res.ok) throw new Error(`Server responded ${res.status}`)
+  const geojson = await res.json()
+  // Another provider of the same type could answer this id with its own shape.
+  if (!Array.isArray(geojson?.features)) throw new Error('Not a coastline')
+  return geojson
 }
 
 export async function forceRefresh(which) {

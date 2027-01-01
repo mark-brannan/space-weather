@@ -48,6 +48,7 @@ describe('the webapp page reaches the server only through signalk.js', () => {
     for (const name of [
       'AuthRequiredError',
       'getJson',
+      'fetchCoastline',
       'fetchGridCache',
       'fetchTelemetry',
       'forceRefresh',

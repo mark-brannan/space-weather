@@ -246,6 +246,10 @@ export async function forceRefresh(which) {
   throw err
 }
 
+/** No server to hold the coastline either: the file built into the site. */
+export const fetchCoastline = async () =>
+  (await import('./coastline.js')).default
+
 /** No server to hold a preference; null leaves the page on its nmi default. */
 export async function distanceUnitPreference() {
   return null

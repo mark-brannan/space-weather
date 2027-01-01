@@ -9,20 +9,37 @@
 // argument against the alternatives is on
 // https://github.com/mark-brannan/signalk-noaa-space-weather/issues/32
 //
-// The geography is Natural Earth's 50m coastline as published -- nothing
-// simplified, every island kept -- and "coast-wright" turns it into rings
-// and draws them. scripts/sync-coastline.mjs vendors both into public/ on
-// prebuild and prepare, the same way scripts/sync-icon.mjs vendors the icon.
+// The geography is Natural Earth's 50m coastline as published, and
+// "coast-wright" turns it into rings and draws them. Under Signal K it comes
+// from the server's `coastlines` plugin, so a boat's plugins can share one
+// copy; a site with no server behind it has its own signalk.js, which hands
+// over the file scripts/sync-coastline.mjs builds in.
 import { geojsonRings, limn } from './vendor/coast-wright/index.js'
-import COASTLINE from './coastline.js'
+import { fetchCoastline } from './signalk.js'
+
+let rings = []
+let loading = null
 
 /**
- * The coastline as rings of [lon, lat]. coast-wright keeps them per
- * document: it is the same tens of thousands of points on every redraw, and
- * both maps redraw on resize.
+ * Loads the coastline once; the draws after it show it. Rejects when the
+ * server refuses or has none, and the next call asks again.
  */
+export function loadCoastline() {
+  loading ??= fetchCoastline().then(
+    (geojson) => {
+      rings = geojsonRings(geojson)
+    },
+    (err) => {
+      loading = null
+      throw err
+    }
+  )
+  return loading
+}
+
+/** The coastline as rings of [lon, lat]; none until `loadCoastline` resolves. */
 export function coastlineRings() {
-  return geojsonRings(COASTLINE)
+  return rings
 }
 
 /**
