@@ -1,0 +1,119 @@
+{
+  "title": "Gannon storm, at the peak",
+  "moment": "2024-05-11T01:30:00Z",
+  "statement": "A reconstruction from archived NOAA data, assembled for this project. It is not an official NOAA product, and NOAA has not reviewed or endorsed it.",
+  "reached": [
+    {
+      "figure": "Kp 9.00 (G5)",
+      "at": "2024-05-10T21:00:00Z",
+      "source": "noaa-planetary-k-index-forecast.json, the last complete 3-hour period"
+    },
+    {
+      "figure": "X5.8 flare (R3), still in progress",
+      "at": "2024-05-11T01:23:00Z",
+      "source": "xray-flares-latest.json; R3 from noaa-scales.json"
+    },
+    {
+      "figure": "G4 in progress",
+      "at": "2024-05-11T01:20:00Z",
+      "source": "noaa-scales.json"
+    }
+  ],
+  "endpoints": {
+    "/products/noaa-scales.json": {
+      "method": "captured",
+      "asOf": "2024-05-11T01:20:00Z",
+      "source": "https://web.archive.org/web/20240511012148id_/https://services.swpc.noaa.gov/products/noaa-scales.json"
+    },
+    "/json/goes/primary/xray-flares-latest.json": {
+      "method": "recomputed",
+      "asOf": "2024-05-11T01:23:00Z",
+      "source": "ftp://ftp.swpc.noaa.gov/pub/warehouse/2024/2024_events.tar.gz",
+      "note": "From the XRA rows of the daily event lists, only flares that had begun by the moment. The X5.8 had peaked but not ended, so its end time is null. The lists were edited over the following days, so a class or time may differ slightly from the one first served."
+    },
+    "/json/goes/primary/xray-flares-7-day.json": {
+      "method": "recomputed",
+      "asOf": "2024-05-11T01:23:00Z",
+      "source": "ftp://ftp.swpc.noaa.gov/pub/warehouse/2024/2024_events.tar.gz",
+      "note": "From the XRA rows of the daily event lists, only flares that had begun by the moment. The seven days ending at the moment. The X5.8 had not ended, so its end time is null. The lists were edited over the following days, so a class or time may differ slightly from the one first served."
+    },
+    "/products/noaa-planetary-k-index-forecast.json": {
+      "method": "trimmed",
+      "asOf": "2024-05-10T21:00:00Z",
+      "source": "https://web.archive.org/web/20240511225235id_/https://services.swpc.noaa.gov/products/noaa-planetary-k-index-forecast.json",
+      "note": "Observed rows of the 3-hour periods complete by the moment. The period from 00:00Z was still running, so its final value was not known and is left out. The predicted rows were made after the moment and are left out: no capture has the forecast that stood at it."
+    },
+    "/text/27-day-outlook.txt": {
+      "method": "captured",
+      "asOf": "2024-05-06T06:28:00Z",
+      "source": "https://web.archive.org/web/20240512195730id_/https://services.swpc.noaa.gov/text/27-day-outlook.txt",
+      "note": "Captured after the moment, but issued 2024-05-06 06:28Z and weekly, so this is the issue that was in force."
+    },
+    "/products/summary/solar-wind-speed.json": {
+      "method": "captured",
+      "asOf": "2024-05-10T18:27:00Z",
+      "source": "https://web.archive.org/web/20240510183050id_/https://services.swpc.noaa.gov/products/summary/solar-wind-speed.json",
+      "note": "Seven hours old at the moment; the next capture is from after it. TimeStamp is rewritten as ISO 8601 with its Z; NOAA served it with no time zone."
+    },
+    "/products/summary/solar-wind-mag-field.json": {
+      "method": "captured",
+      "asOf": "2024-05-10T18:28:00Z",
+      "source": "https://web.archive.org/web/20240510183051id_/https://services.swpc.noaa.gov/products/summary/solar-wind-mag-field.json",
+      "note": "Seven hours old at the moment; the next capture is from after it. TimeStamp is rewritten as ISO 8601 with its Z; NOAA served it with no time zone."
+    },
+    "/json/f107_cm_flux.json": {
+      "method": "recomputed",
+      "asOf": "2024-05-10T20:00:00Z",
+      "source": "ftp://ftp.swpc.noaa.gov/pub/warehouse/2024/2024_DSD.txt",
+      "note": "The daily 10.7 cm flux of the 30 days before the moment's day, dated at the 20:00Z Noon reading it is taken from. The file was issued at the end of the year, so a flux corrected since would carry the correction."
+    },
+    "/json/goes/primary/xrays-6-hour.json": {
+      "method": "trimmed",
+      "asOf": "2024-05-11T01:29:00Z",
+      "source": "https://web.archive.org/web/20240513004322id_/https://services.swpc.noaa.gov/json/goes/primary/xrays-3-day.json",
+      "note": "The six hours of 1-minute averages complete by the moment, out of a three-day capture taken after it."
+    },
+    "/json/goes/primary/integral-protons-6-hour.json": {
+      "method": "trimmed",
+      "asOf": "2024-05-11T01:25:00Z",
+      "source": "https://web.archive.org/web/20240511084159id_/https://services.swpc.noaa.gov/json/goes/primary/integral-protons-3-day.json",
+      "note": "The six hours of 5-minute averages complete by the moment, out of a three-day capture taken after it."
+    },
+    "/text/wwv.txt": {
+      "method": "recomputed",
+      "asOf": "2024-05-10T00:00:00Z",
+      "source": "ftp://ftp.swpc.noaa.gov/pub/warehouse/2024/2024_DGD.txt",
+      "note": "Not a NOAA bulletin: one sentence in the bulletin's wording, carrying the estimated planetary A of the last complete day. The file was issued at the end of the year, so the estimate broadcast that night may have differed."
+    },
+    "/text/daily-solar-indices.txt": {
+      "method": "trimmed",
+      "asOf": "2024-05-10T00:00:00Z",
+      "source": "https://web.archive.org/web/20240511111443id_/https://services.swpc.noaa.gov/text/daily-solar-indices.txt",
+      "note": "Issued 2024-05-11 08:25Z, after the moment. Only rows for days before the moment's day are kept, which is all of them: the newest is 10 May."
+    },
+    "/json/ovation_aurora_latest.json": {
+      "method": "absent",
+      "asOf": null,
+      "source": null,
+      "note": "No capture of the grid from before 2024-05-12 20:00Z."
+    },
+    "/text/drap_global_frequencies.txt": {
+      "method": "absent",
+      "asOf": null,
+      "source": null,
+      "note": "No capture of the grid from before 2024-05-12 20:00Z."
+    },
+    "/text/advisory-outlook.txt": {
+      "method": "captured",
+      "asOf": "2024-05-06T06:30:00Z",
+      "source": "https://web.archive.org/web/20240512195819id_/https://services.swpc.noaa.gov/text/advisory-outlook.txt",
+      "note": "Captured after the moment, but issued 2024-05-06 06:30Z and weekly, so this is the issue that was in force."
+    },
+    "/products/alerts.json": {
+      "method": "captured",
+      "asOf": "2024-05-11T00:36:42Z",
+      "source": "https://web.archive.org/web/20240511004437id_/https://services.swpc.noaa.gov/products/alerts.json",
+      "note": "Messages issued in the 45 minutes between the capture and the moment are not in it."
+    }
+  }
+}

@@ -1,0 +1,39 @@
+:Product: 27-day Space Weather Outlook Table 27DO.txt
+:Issued: 2024 May 06 0628 UTC
+# Prepared by the US Dept. of Commerce, NOAA, Space Weather Prediction Center
+# Product description and SWPC contact on the Web
+# https://www.swpc.noaa.gov/content/subscription-services
+#
+#      27-day Space Weather Outlook Table
+#                Issued 2024-05-06
+#
+#   UTC      Radio Flux   Planetary   Largest
+#  Date       10.7 cm      A Index    Kp Index
+2024 May 06     180          35          6
+2024 May 07     185          12          4
+2024 May 08     190           8          3
+2024 May 09     185          10          3
+2024 May 10     175           5          2
+2024 May 11     175           5          2
+2024 May 12     175           8          3
+2024 May 13     175          15          4
+2024 May 14     180          10          3
+2024 May 15     205           5          2
+2024 May 16     205           5          2
+2024 May 17     200           5          2
+2024 May 18     195           5          2
+2024 May 19     190           5          2
+2024 May 20     185           5          2
+2024 May 21     180           5          2
+2024 May 22     175           5          2
+2024 May 23     170           8          3
+2024 May 24     165          12          4
+2024 May 25     170           8          3
+2024 May 26     175           5          2
+2024 May 27     175          12          4
+2024 May 28     170           8          3
+2024 May 29     165           5          2
+2024 May 30     165           5          2
+2024 May 31     165           8          3
+2024 Jun 01     175          12          4
+

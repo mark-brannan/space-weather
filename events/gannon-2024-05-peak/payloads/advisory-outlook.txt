@@ -1,0 +1,28 @@
+:Product: Advisory Outlook advisory-outlook.txt
+:Issued: 2024 May 06 0630 UTC
+#
+# Prepared by the Dept. of Commerce, NOAA, Space Weather Prediction Center
+# Please send comments and suggestions to SWPC.Webmaster@noaa.gov
+#-------------------------------------------------------------------------
+Official Space Weather Advisory issued by NOAA Space Weather Prediction Center
+Boulder, Colorado, USA
+
+SPACE WEATHER ADVISORY OUTLOOK #24-19
+2024 May 6 at 12:27 a.m. MDT (2024 May 6 0627 UTC)
+
+**** SPACE WEATHER OUTLOOK ****
+
+Summary For April 29-May 5
+
+R1 (Minor) radio blackouts were observed on 29 Apr-05 May due to flaring activity from Regions 3654, 3663, and 3664. R2 (Moderate) levels were observed on 30 Apr and 04-05 May due to flaring activity from Regions 3663 and 3654, R3 (Strong) levels were observed on 03 and 05 May due to flaring activity from Region 3663.
+
+Periods of G1 (Minor) and G3 (Strong) geomagnetic storm levels were observed on 02 May due to CME activity.
+
+Outlook For May 6-12
+
+R1-R3 (Minor-Strong) radio blackouts are expected on 06-12 May due to potential flare activity from Regions 3663 and 3664.
+
+G1-G2 (Minor-Moderate) geomagnetic storm levels are expected on 06 May due to CME activity.
+
+There is a chance for S1-S2 (Minor-Moderate) solar radiation storms on 06-12 May due to the flare potential of Regions 3663 and 3664.
+

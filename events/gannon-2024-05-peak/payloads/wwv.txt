@@ -1,0 +1,4 @@
+:Product: Reconstruction from 2024_DGD.txt, not a NOAA bulletin
+:Issued: 2024 May 11 0130 UTC
+Solar-terrestrial indices for 10 May follow.
+Estimated planetary A-index 118.
