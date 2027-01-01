@@ -965,6 +965,17 @@
      the row it is measured from. */
   .map-view #spaceMapCanvas { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: 0; }
 
+  /* Between the floating strips, and above the centre: that is the vessel. */
+  .map-note {
+    position: absolute; z-index: 1; left: 50%; top: 32%; transform: translate(-50%, -50%);
+    pointer-events: none;
+    width: max-content; max-width: calc(100% - 32px); padding: 8px 14px; font-size: 0.8rem;
+    color: var(--text); background: color-mix(in srgb, var(--panel) 88%, transparent);
+    border: 1px solid var(--grid); border-radius: 6px;
+  }
+  .map-note[hidden] { display: none; }
+  .map-note a { color: var(--sev-4); font-weight: 600; pointer-events: auto; }
+
   /* The toolbar floats over the picture rather than stacking above it: the map
      is what the reader came for, and the controls are worth the pixels they
      cover, not the ones they would push the picture down by. Two floating
@@ -1294,6 +1305,7 @@ import { scalesCard, scalesMarkup, sevClass, sevWord } from './scales.js';
 import { bandStrip, hfCard, solarCard } from './hf.js';
 import { fluxOverlay } from './flux.js';
 import { bandConditions, bandPanelMarkup } from './bands.js';
+import { loadCoastline } from './geo.js';
 import { AuthRequiredError, distanceUnitPreference, fetchGridCache, fetchTelemetry, forceRefresh, getJson, leafTime, leafValue, readAll } from './signalk.js';
 import { diagnosticsMarkup, diagnosticsView, footstripNote } from './diagnostics.js';
 import { auroraCardState, refreshFailure } from './aurora.js';
@@ -3442,7 +3454,9 @@ import { DEFAULT_RADIUS_DEG, KM_TO_NM, LAYER_IDS, MAP_GROUND, MAX_RADIUS_DEG, MI
     // measuring anything: the rail is `display: contents` at narrow widths, and
     // the two fall back to being separate strips over the picture.
     body.innerHTML = `<div class="map-rail">${toolbarHtml()}${footerHtml()}</div>
-      <div class="map-canvas-row"><canvas id="spaceMapCanvas" tabindex="0"></canvas></div>`
+      <div class="map-canvas-row"><canvas id="spaceMapCanvas" tabindex="0"></canvas>
+        <div class="map-note" id="mapCoastNote" role="status" hidden></div></div>`
+    showCoastNote()
     wireToolbar(body)
     // The observer draws it: observing a row is what asks for the first
     // callback, so there is no separate first paint to keep in step with it.
@@ -3644,6 +3658,36 @@ import { DEFAULT_RADIUS_DEG, KM_TO_NM, LAYER_IDS, MAP_GROUND, MAX_RADIUS_DEG, MI
     renderMap()
   }
 
+  let coastError = null
+
+  // The map is still worth drawing without its coastline, so a failure is a
+  // note over the picture, and the next poll asks again.
+  async function loadCoast() {
+    try {
+      await loadCoastline()
+      coastError = null
+    } catch (err) {
+      coastError = err
+    }
+  }
+
+  function showCoastNote() {
+    const note = document.getElementById('mapCoastNote')
+    if (!note) return
+    note.hidden = !coastError
+    note.innerHTML = !coastError
+      ? ''
+      : coastError instanceof AuthRequiredError
+        ? '<a href="/admin/#/login">Log in to Signal K</a> to load the coastline.'
+        : 'No coastline: the server&rsquo;s Coastlines plugin is off or missing.'
+  }
+
+  async function retryCoast() {
+    await loadCoast()
+    showCoastNote()
+    if (!coastError) drawMapCanvas()
+  }
+
   // Reads back whichever selected layers this page does not already hold.
   // Both are local requests against a grid the plugin already fetched; a
   // layer that fails is reported in the footer beside the ones that worked,
@@ -3652,6 +3696,7 @@ import { DEFAULT_RADIUS_DEG, KM_TO_NM, LAYER_IDS, MAP_GROUND, MAX_RADIUS_DEG, MI
     const body = mapRoot()
     const loadId = ++mapLoadId
     const wanted = LAYER_IDS.filter(layerOn).filter((id) => !mapEntries[id])
+    const coast = loadCoast()
     if (wanted.length) {
       mapState = 'loading'
       if (body && !mapCanvas()) {
@@ -3659,6 +3704,7 @@ import { DEFAULT_RADIUS_DEG, KM_TO_NM, LAYER_IDS, MAP_GROUND, MAX_RADIUS_DEG, MI
       }
       await Promise.all(wanted.map((id) => loadLayer(id, loadId)))
     }
+    await coast
     if (loadId !== mapLoadId) return
     // Zero layers on is a ready map, not an error: there is simply nothing to read.
     const shown = LAYER_IDS.filter(layerOn)
@@ -3788,6 +3834,7 @@ import { DEFAULT_RADIUS_DEG, KM_TO_NM, LAYER_IDS, MAP_GROUND, MAX_RADIUS_DEG, MI
       throw err;
     }
     document.getElementById('authBanner').classList.remove('show');
+    if (coastError) retryCoast();
 
     // The Kp product's dotted sub-paths (forecast.max24h etc.) arrive as a
     // nested object from this endpoint; flatten what's needed with the same

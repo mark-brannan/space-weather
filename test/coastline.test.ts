@@ -1,8 +1,74 @@
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import { describe, expect, it } from 'vitest'
-import { coastlineRings, drawCoastline } from '../public/geo.js'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { AuthRequiredError } from '../public/signalk.js'
+
+const SOURCE = readFileSync(
+  fileURLToPath(new URL('../data/ne_50m_coastline.geojson', import.meta.url))
+)
+
+const answer = (status: number, body: unknown) => ({
+  status,
+  ok: status === 200,
+  json: async () => body
+})
+/** Each case gets a page of its own: geo.js holds the coastline it loaded. */
+async function freshGeo(fetcher: (url: string) => unknown) {
+  vi.resetModules()
+  const urls: string[] = []
+  vi.stubGlobal('fetch', async (url: string) => {
+    urls.push(url)
+    return fetcher(url)
+  })
+  return { urls, geo: await import('../public/geo.js') }
+}
+afterEach(() => {
+  vi.unstubAllGlobals()
+  vi.doUnmock('../public/signalk.js')
+})
+
+describe('where the coastline comes from', () => {
+  it('reads the coastlines resource under Signal K, once', async () => {
+    const { geo, urls } = await freshGeo(() =>
+      answer(200, JSON.parse(SOURCE.toString('utf8')))
+    )
+    expect(geo.coastlineRings()).toEqual([])
+    await Promise.all([geo.loadCoastline(), geo.loadCoastline()])
+    expect(geo.coastlineRings().length).toBe(1429)
+    expect(urls).toEqual(['/signalk/v2/api/resources/geojson/ne-coastline-50m'])
+  })
+
+  it('says a refused login is that, and asks again afterwards', async () => {
+    let status = 401
+    const { geo } = await freshGeo(() =>
+      answer(status, { type: 'FeatureCollection', features: [] })
+    )
+    // By name: resetModules gives the page its own copy of the class.
+    const refused = await geo.loadCoastline().catch((err: Error) => err)
+    expect(refused.constructor.name).toBe(AuthRequiredError.name)
+    status = 200
+    await expect(geo.loadCoastline()).resolves.toBeUndefined()
+  })
+
+  it.each([
+    ['no coastlines plugin', 404, {}],
+    ['a body that is no FeatureCollection', 200, { url: '/elsewhere' }]
+  ])('rejects on %s, and draws nothing', async (_why, status, body) => {
+    const { geo } = await freshGeo(() => answer(status, body))
+    await expect(geo.loadCoastline()).rejects.toThrow()
+    expect(geo.coastlineRings()).toEqual([])
+  })
+})
+
+// The bytes a site builds in, through the same loader.
+vi.doMock('../public/signalk.js', () => ({
+  fetchCoastline: async () => (await import('../public/coastline.js')).default
+}))
+const { coastlineRings, drawCoastline, loadCoastline } =
+  await import('../public/geo.js')
+await loadCoastline()
+vi.doUnmock('../public/signalk.js')
 
 /**
  * Records what a canvas would have drawn. Only the path calls matter: whether
@@ -32,9 +98,7 @@ function recordingContext() {
 describe('the coastline asset', () => {
   const rings = coastlineRings()
 
-  const source = readFileSync(
-    fileURLToPath(new URL('../data/ne_50m_coastline.geojson', import.meta.url))
-  )
+  const source = SOURCE
 
   it('is Natural Earth v5.1.2 50m, byte for byte', () => {
     // The pin scripts/sync-coastline.mjs checks at build. Swapping in 10m

@@ -1342,6 +1342,18 @@ http
       return
     }
 
+    // The `coastlines` plugin's resource: the same file, from this checkout.
+    if (/\/geojson\/ne-coastline-50m$/.test(url.pathname)) {
+      if (UPSTREAM) return proxyToUpstream(url, res)
+      res.writeHead(200, { 'Content-Type': 'application/json' })
+      res.end(
+        await fs.readFile(
+          path.join(REPO_ROOT, 'data', 'ne_50m_coastline.geojson')
+        )
+      )
+      return
+    }
+
     const route = ROUTES.find(([re]) => re.test(url.pathname))
     if (route) {
       if (UPSTREAM) {

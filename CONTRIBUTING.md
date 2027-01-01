@@ -60,8 +60,8 @@ npm run build
 npm test
 ```
 
-Node 18 or newer. The two runtime dependencies are the coastline data and
-its renderer, vendored into `public/` at build time.
+Node 18 or newer. The two runtime dependencies are the coastline's renderer,
+vendored into `public/` at build time, and the plugin that serves its data.
 
 To see the webapp against live NOAA data, against fabricated states
 (including the ones impractical to reproduce live, such as a G4 storm), or
